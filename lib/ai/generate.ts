@@ -70,7 +70,7 @@ export async function generateForm(
 		};
 	}
 
-	const model = env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+	const model = env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 	const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 	let response: Response;
@@ -104,6 +104,11 @@ export async function generateForm(
 	}
 
 	if (!response.ok) {
+		// Visitors get a generic message, so the log is the only place the cause shows.
+		console.error(
+			`Gemini ${model} returned ${response.status}:`,
+			(await response.text().catch(() => "")).slice(0, 500),
+		);
 		return {
 			ok: false,
 			status: 502,
