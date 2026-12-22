@@ -5,7 +5,7 @@ description: Run Form Craft AI on the real Cloudflare runtime with a throwaway d
 
 # Verify Form Craft AI
 
-Run everything from Linux or WSL. The scripts and OpenNext do not work reliably on native Windows.
+Run everything from Linux or WSL. The scripts and OpenNext do not work reliably on native Windows. Keep the checkout out of hidden folders such as `~/.cache`: Biome skips its React rules there, so lint passes when it should fail.
 
 ## Before you start
 

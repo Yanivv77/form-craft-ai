@@ -88,6 +88,7 @@ export function FieldEditor({
 			{isChoice ? (
 				<div className="mt-3 flex flex-col gap-2">
 					{options.map((opt, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: options are positional and editable
 						<div key={i} className="flex items-center gap-2">
 							<span
 								aria-hidden
