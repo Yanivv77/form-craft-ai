@@ -58,7 +58,10 @@ next-env.d.ts
 # disposable e2e test database url (written by scripts/setup-test-db.mjs)
 .test-db-url
 
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/verify-form-craft-ai/
 .agent/
 .agents/
 skills-lock.json
