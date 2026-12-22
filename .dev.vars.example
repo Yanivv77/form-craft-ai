@@ -28,7 +28,7 @@ GOOGLE_CLIENT_SECRET="replace-google-client-secret"
 
 # --- Google Gemini ---
 GEMINI_API_KEY="replace-with-gemini-api-key"
-GEMINI_MODEL="gemini-2.5-flash-lite"
+GEMINI_MODEL="gemini-3.1-flash-lite"
 
 # --- Testing ---
 # "true" enables deterministic test-mode shortcuts during e2e runs.

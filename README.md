@@ -54,7 +54,7 @@ cp .dev.vars.example .dev.vars
 | `BETTER_AUTH_URL` | `http://localhost:3000` locally, the deployed origin in production |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth web client. Add `<origin>/api/auth/callback/google` as a redirect URI. |
 | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
-| `GEMINI_MODEL` | `gemini-2.5-flash-lite` |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` |
 | `E2E_TEST_MODE` | `false` (keeps the test-only routes off) |
 
 The app reads these per request through `getEnv()` in `lib/cf.ts`. Never read env
