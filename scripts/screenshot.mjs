@@ -3,7 +3,8 @@
 //   node scripts/screenshot.mjs
 import { chromium } from "@playwright/test";
 
-const url = process.env.SHOT_URL ?? "https://form-craft-ai.yanivv77.workers.dev/en";
+const url =
+	process.env.SHOT_URL ?? "https://form-craft-ai.yanivv77.workers.dev/en";
 const out = process.env.SHOT_OUT ?? "docs/home.png";
 
 const browser = await chromium.launch();

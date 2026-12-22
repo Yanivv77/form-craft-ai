@@ -18,7 +18,7 @@ test("switching to Hebrew sets RTL and translated UI", async ({ page }) => {
 
 	// A translated string renders (the Hebrew builder hero title).
 	await expect(
-		page.getByRole("heading", { name: "מה תרצו לשאול?" }),
+		page.getByRole("heading", { name: "מרעיון לטופס" }),
 	).toBeVisible();
 });
 
