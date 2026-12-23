@@ -50,7 +50,13 @@
       }
     },
     "prompt": "Your prompt",
-    "sections": "Form sections"
+    "video": {
+      "label": "Demo: a prompt for a Design Week registration form turns into 11 questions in 3 sections. The form is shared with a link, and the answers are exported to Excel.",
+      "play": "Play demo",
+      "pause": "Pause demo",
+      "soundOn": "Turn sound on",
+      "soundOff": "Turn sound off"
+    }
   },
   "sign-in": {
     "title": "Sign in to FormCraftAI",

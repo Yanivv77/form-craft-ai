@@ -3,16 +3,16 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import Examples from "./Examples";
+import HeroVideo from "./HeroVideo";
 import Logo from "./Logo";
-import PromptToForm from "./PromptToForm";
 import StepPreview from "./StepPreview";
 
 export default function Hero() {
   const t = useTranslations("hero");
 
   return (
-    <main>
-      <section className="mx-auto grid w-[88%] max-w-[1220px] grid-cols-1 items-center gap-8 pb-14 pt-8 text-center lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:pb-20 lg:pt-14 lg:text-start">
+    <main className="overflow-x-clip">
+      <section className="mx-auto grid w-[88%] max-w-[1220px] grid-cols-1 items-center gap-12 pb-20 pt-8 text-center lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-12 lg:pb-28 lg:pt-14 xl:gap-16 lg:text-start">
         <div>
           <h1 className="text-[clamp(2.5rem,11vw,4rem)] font-semibold leading-[1.05] tracking-[-.03em] lg:text-[clamp(2.5rem,4.8vw,4.25rem)] rtl:leading-[1.15] rtl:tracking-normal">
             {t("title")}
@@ -32,7 +32,7 @@ export default function Hero() {
             </Button>
           </div>
         </div>
-        <PromptToForm />
+        <HeroVideo />
       </section>
 
       <section id="how-it-works" className="bg-band py-16 text-band-foreground md:py-24">

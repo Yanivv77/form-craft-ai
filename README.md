@@ -1,44 +1,43 @@
-# FormCraftAI - AI-Powered Form Builder
+# FormCraftAI
 
-## Live Website
-[FormCraftAI - Create professional forms in seconds with AI](https://form-craft-ai-sooty.vercel.app/)
+Describe a form in English or Hebrew. FormCraftAI turns your prompt into editable questions, groups them into sections, and gives you a link to share.
 
-## Why FormCraftAI: Key Benefits
-* ✨ **Instant Form Generation**: Create forms from natural language descriptions using AI
-* 🌐 **Multilingual Support**: Full RTL support for English and Hebrew
-* 🔍 **Real-time Analytics**: Track form responses and generate insights
-* 🚫 **No-Code Required**: User-friendly interface for all skill levels
-* 🎨 **Customizable Design**: Multiple themes and styling options
+**[Try FormCraftAI](https://form-craft-ai-sooty.vercel.app/)** · [Watch the 25-second demo](docs/media/formcraftai.mp4) · [Run locally](#quick-start)
 
-## Tech Stack
-### Frontend
-* Next.js with TypeScript
-* Tailwind CSS for styling
-* shadcn/ui components
-* next-intl for internationalization
+<a href="docs/media/formcraftai.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/formcraftai-poster.webp">
+    <source media="(max-width: 540px)" srcset="docs/media/formcraftai-mobile.webp">
+    <img src="docs/media/formcraftai.webp" alt="Each phrase of a Design Week registration prompt flies into a form and becomes a question. The finished form has 11 questions in 3 sections. It is shared with a link, and the answers are exported to Excel.">
+  </picture>
+</a>
 
-### Backend & Database
-* Drizzle ORM
-* PostgreSQL
-* Clerk Authentication
+*Select the preview for the full 1080p video with music. The responses in it are made up.*
 
-### AI & Exports
-* Google Gemini with structured output
-* Excel export of responses
+## Try the demo prompt
+
+> Create a registration form for Design Week. Collect name, work email, company and job title. Ask for ticket type, days attending and a workshop. Include travel dates, dietary needs and access needs.
+
+Paste the prompt into the dashboard and select **Create form**. AI groups 11 questions into **Attendee**, **Sessions**, and **Travel** sections and chooses matching controls—radio buttons for a single ticket, checkboxes for multiple days and dietary needs, a workshop dropdown, arrival and departure date pickers, and a notes box for access needs.
+
+To try an AI edit, enter “Add a phone number to Attendee and make company required” under **Change with AI** and select **Apply change**.
 
 ## Features
-### AI Form Generation
-Describe a form in plain language, in English or Hebrew. Gemini returns the title, fields, types and options, groups long forms into sections, and you land in the editor. There you can change questions by hand or describe the change and let Gemini make it. Each account gets 10 AI uses in total.
 
-### Multilingual Support
-* English and Hebrew translations
-* RTL layout support
-* Localized UI components
+- **Draft and edit.** Gemini picks field types and answer options. Add, move, rewrite, or remove questions and sections by hand or with a prompt.
+- **Customize the form.** Choose a theme and background. The interface supports English and right-to-left Hebrew.
+- **Share one link.** Accept guest responses or require sign-in. Long forms show one section at a time and keep answers through a page refresh.
+- **Review responses.** Open an individual submission in the dashboard or export all responses to Excel with a column for each question.
 
-### Form Management
-* Add, move, change and remove questions and sections
-* Share forms by link. Long forms show one section at a time and keep the answers through a refresh
-* Read responses in the dashboard or export them to Excel
+Each account gets 10 AI uses in total. Generating a form or requesting an AI edit uses one. Manual edits do not use AI.
+
+## Tech Stack
+
+| Layer | Tools |
+| --- | --- |
+| Interface | Next.js, TypeScript, Tailwind CSS, shadcn/ui, next-intl |
+| Authentication and data | Clerk, Drizzle ORM, PostgreSQL |
+| Generation and export | Google Gemini with structured output, write-excel-file |
 
 ## Project Structure
 ```
@@ -66,9 +65,9 @@ cp .env.example .env.local   # then add your two Clerk keys
 npm run dev:local
 ```
 
-`dev:local` runs the app with an in-memory Postgres and a fake Gemini that always returns the same form. Data is gone when you stop it.
+`dev:local` runs the app with an in-memory Postgres database and a Gemini stub. It always generates a yoga retreat form, even with the Design Week prompt. Data is gone when you stop it.
 
-To use real services, also set `DATABASE_URL` and `GEMINI_API_KEY` in `.env.local`, then run:
+To generate forms from your own prompts, set `DATABASE_URL` and `GEMINI_API_KEY` in `.env.local`. Keep both names free of the `NEXT_PUBLIC_` prefix so these secrets stay on the server.
 
 ```bash
 npm run db:push
@@ -78,8 +77,6 @@ npm run dev
 Run `npm run db:push` again after any change to `configs/schema.ts`, before you deploy the code that needs it.
 
 The limit on form submissions tells visitors apart by the `x-forwarded-for` header. Vercel sets it. If you host the app elsewhere, your proxy must overwrite what the visitor sends.
-
-Keep both of those names free of the `NEXT_PUBLIC_` prefix. Next.js sends every `NEXT_PUBLIC_` value to the browser.
 
 ## Checks
 ```bash

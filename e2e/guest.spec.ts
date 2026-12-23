@@ -17,13 +17,26 @@ test("the language switcher changes text and direction, and the choice survives 
   await expect(page.locator("html")).toHaveAttribute("lang", "he");
 });
 
-test("the hero shows the form section that belongs to each part of the prompt", async ({ page }) => {
+test("the hero video plays without sound, and visitors can pause it or turn the sound on", async ({ page }) => {
   await page.goto("/");
-  const sections = page.getByRole("group", { name: "Form sections" });
-  await expect(page.getByLabel("IBAN")).toBeVisible();
-  await sections.getByRole("button", { name: "Company" }).click();
-  await expect(page.getByLabel("Legal company name")).toBeVisible();
-  await expect(page.getByLabel("IBAN")).toBeHidden();
+  const video = page.locator("video");
+  const state = () => video.evaluate((element: HTMLVideoElement) => ({ moving: !element.paused && element.currentTime > 0, muted: element.muted }));
+  await expect.poll(state).toEqual({ moving: true, muted: true });
+  await page.getByRole("button", { name: "Turn sound on" }).click();
+  await expect.poll(state).toEqual({ moving: true, muted: false });
+  await page.getByRole("button", { name: "Pause demo" }).click();
+  await expect.poll(state).toEqual({ moving: false, muted: false });
+  await expect(page.getByRole("button", { name: "Play demo" })).toBeVisible();
+});
+
+test("the hero video waits for a click when the visitor prefers reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const paused = () => page.locator("video").evaluate((element: HTMLVideoElement) => element.paused);
+  await expect(page.getByRole("button", { name: "Play demo" })).toBeVisible();
+  expect(await paused()).toBe(true);
+  await page.getByRole("button", { name: "Play demo" }).click();
+  await expect.poll(paused).toBe(false);
 });
 
 test("guests can try and reset a sample without submitting any data", async ({ page }) => {

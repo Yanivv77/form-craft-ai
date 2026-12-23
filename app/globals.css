@@ -102,4 +102,82 @@
     .form-list {
       @apply divide-y overflow-hidden rounded-xl border bg-card;
     }
+
+    /* The hero film floats in space. It leans toward the headline and faces you when you point at it. */
+    .hero-scene {
+      --lean: 1;
+      perspective: 1500px;
+    }
+    [dir="rtl"] .hero-scene {
+      --lean: -1;
+    }
+    .hero-tilt {
+      transform-style: preserve-3d;
+    }
+    .hero-sheet {
+      @apply absolute inset-0 rounded-2xl;
+    }
+    .hero-sheet-back {
+      @apply bg-tab-green/70;
+      transform: translateZ(-60px) rotate(3.5deg);
+    }
+    .hero-sheet-front {
+      @apply bg-secondary;
+      transform: translateZ(-30px) rotate(-2.5deg);
+    }
+    .hero-float {
+      box-shadow: 0 2px 6px hsl(var(--band) / 0.2), 0 24px 48px -12px hsl(var(--band) / 0.45);
+    }
+    .hero-shadow {
+      @apply absolute inset-x-[8%] -bottom-14 h-10 rounded-[50%] bg-band opacity-30 blur-2xl;
+    }
+    @media (min-width: 1024px) {
+      .hero-tilt {
+        transform: rotateX(5deg) rotateY(calc(-11deg * var(--lean))) rotate(calc(1.5deg * var(--lean)));
+      }
+      .hero-scene:is(:hover, :has(:focus-visible)) .hero-tilt {
+        transform: none;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .hero-tilt {
+        transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .hero-float {
+        animation: hero-float 7s ease-in-out infinite;
+      }
+      .hero-sheet {
+        animation: hero-sheet 7s ease-in-out infinite;
+      }
+      .hero-sheet-back {
+        animation-delay: -1.2s;
+      }
+      .hero-sheet-front {
+        animation-delay: -0.6s;
+      }
+      .hero-shadow {
+        animation: hero-shadow 7s ease-in-out infinite;
+      }
+      .hero-scene[data-paused] * {
+        animation-play-state: paused;
+      }
+    }
+  }
+
+  @keyframes hero-float {
+    50% {
+      transform: translateY(-16px);
+    }
+  }
+  /* The sheets use translate, because transform already holds their angle. */
+  @keyframes hero-sheet {
+    50% {
+      translate: 0 -10px;
+    }
+  }
+  @keyframes hero-shadow {
+    50% {
+      transform: scaleX(0.9);
+      opacity: 0.18;
+    }
   }

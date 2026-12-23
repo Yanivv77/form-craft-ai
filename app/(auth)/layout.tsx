@@ -2,7 +2,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import Logo from "@/app/_components/Logo";
 import LanguageSwitcher from "@/app/_components/LanguageSwitcher";
-import { PromptSheet } from "@/app/_components/PromptToForm";
+import { PromptSheet } from "@/app/_components/PromptSheet";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const t = useTranslations("hero");
