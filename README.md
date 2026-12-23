@@ -78,6 +78,13 @@ Run `npm run db:push` again after any change to `configs/schema.ts`, before you 
 
 The limit on form submissions tells visitors apart by the `cf-connecting-ip` header. Cloudflare sets it. If you host the app elsewhere, your proxy must set it and overwrite what the visitor sends.
 
+## Deploy to Cloudflare
+The app runs on Cloudflare Workers through [OpenNext](https://opennext.js.org/cloudflare). On Windows, build in WSL.
+
+1. Store the secrets once: run `npx wrangler secret put` for each of `DATABASE_URL`, `GEMINI_API_KEY` and `CLERK_SECRET_KEY`.
+2. Keep only the `NEXT_PUBLIC_` values in the `.env.local` of the folder you deploy from. The build copies env files into the bundle.
+3. Run `npm run deploy`. To try the build locally first, run `npm run preview` with the secrets in `.dev.vars`.
+
 ## Checks
 ```bash
 npm run lint
