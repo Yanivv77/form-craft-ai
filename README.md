@@ -2,7 +2,7 @@
 
 Describe a form in English or Hebrew. FormCraftAI turns your prompt into editable questions, groups them into sections, and gives you a link to share.
 
-**[Try FormCraftAI](https://form-craft-ai-sooty.vercel.app/)** · [Watch the 25-second demo](docs/media/formcraftai.mp4) · [Run locally](#quick-start)
+[Watch the 25-second demo](docs/media/formcraftai.mp4) · [Run locally](#quick-start)
 
 <a href="docs/media/formcraftai.mp4">
   <picture>
@@ -58,8 +58,8 @@ e2e/                browser tests and the local test services
 You need Node 22 or newer and a free [Clerk](https://clerk.com) development app.
 
 ```bash
-git clone https://github.com/Yanivv77/FormCraftAI.git
-cd FormCraftAI
+git clone https://github.com/Yanivv77/form-craft-ai.git
+cd form-craft-ai
 npm install
 cp .env.example .env.local   # then add your two Clerk keys
 npm run dev:local
