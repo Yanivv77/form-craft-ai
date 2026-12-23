@@ -162,6 +162,63 @@
         animation-play-state: paused;
       }
     }
+
+    /* "How it works" plays once. Its normal styles are the finished picture; `data-waiting` holds the start. */
+    @media (prefers-reduced-motion: no-preference) {
+      .flow-step {
+        --start: 0.1s;
+      }
+      .flow-step :is(.flow-line, .flow-drop, .flow-thread, .flow-pop, .flow-rise) {
+        --at: calc(var(--start) + var(--order, 0) * 0.22s);
+        transition: 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) var(--at);
+        transition-property: opacity, transform, clip-path;
+      }
+      .flow-step :is(.flow-pop, .flow-rise) {
+        transition-delay: calc(var(--at) + 0.35s);
+      }
+      .flow-step[data-waiting] :is(.flow-line, .flow-drop, .flow-thread, .flow-pop, .flow-rise) {
+        transition: none;
+      }
+      .flow-line {
+        transform-origin: left;
+      }
+      [dir="rtl"] .flow-line {
+        transform-origin: right;
+      }
+      .flow-drop {
+        transform-origin: top;
+      }
+      .flow-step[data-waiting] .flow-line {
+        transform: scaleX(0);
+      }
+      .flow-step[data-waiting] .flow-drop {
+        transform: scaleY(0);
+      }
+      /* The negative sides keep the line's full thickness visible. */
+      .flow-thread {
+        clip-path: inset(-4px -4px -4px 0);
+      }
+      .flow-step[data-waiting] .flow-thread {
+        clip-path: inset(-4px 100% -4px 0);
+      }
+      .flow-step[data-waiting] .flow-pop {
+        opacity: 0;
+        transform: scale(0.4);
+      }
+      .flow-step[data-waiting] .flow-rise {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+    }
+    /* Side by side, all steps come into view at once, so each one waits for the step before it. */
+    @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+      .flow-step:nth-child(2) {
+        --start: 0.75s;
+      }
+      .flow-step:nth-child(3) {
+        --start: 1.7s;
+      }
+    }
   }
 
   @keyframes hero-float {

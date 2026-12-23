@@ -13,14 +13,53 @@
     "description": "כתבו בבת אחת את כל מה שצריך לשאול. ה־AI יחלק את השאלות לפרקים ויתאים לכל אחת סוג שדה. אתם עורכים את הטיוטה ומשתפים את הקישור.",
     "createAIForm": "יצירת טופס",
     "demo": "לטפסים לדוגמה",
-    "howItWorks": "איך זה עובד",
+    "howItWorks": "מפרומפט אחד לכל התשובות",
     "steps": {
-      "step1Title": "כותבים פרומפט אחד ארוך",
-      "step1Description": "פרטו כל פרק, שאלה ואפשרות תשובה. יש לכם 2,000 תווים, אז אפשר פשוט להדביק את ההערות שלכם.",
-      "step2Title": "עורכים את הטיוטה",
-      "step2Description": "עוברים לכל שאלה מתוך רשימת השאלות. משנים, מוסיפים או מזיזים שאלות, או מתארים את השינוי וה־AI מבצע אותו.",
-      "step3Title": "משתפים את הקישור",
-      "step3Description": "שולחים קישור אחד לכולם. את התשובות מייצאים לאקסל, עם עמודה לכל שאלה."
+      "step1Title": "כותבים מה צריך",
+      "step1Description": "במילים שלכם, או בהדבקה של ההערות שכבר כתבתם.",
+      "step2Title": "מקבלים טופס",
+      "step2Description": "ה־AI הופך כל בקשה לשאלה. אפשר לשנות כל דבר.",
+      "step3Title": "משתפים קישור אחד",
+      "step3Description": "קוראים את התשובות כשהן מגיעות, ומייצאים את כולן לאקסל."
+    },
+    "flow": {
+      "title": "שבוע העיצוב",
+      "submit": "שליחה",
+      "shared": "שותף",
+      "export": "ייצוא לאקסל",
+      "prompt": {
+        "intro": "טופס הרשמה לשבוע העיצוב. לשאול על:",
+        "name": "שם מלא",
+        "ticket": "סוג כרטיס",
+        "days": "ימי הגעה",
+        "create": "יצירת טופס"
+      },
+      "name": {
+        "label": "שם מלא",
+        "column": "שם",
+        "answer1": "מאיה ל.",
+        "answer2": "תום א.",
+        "answer3": "נועה כ."
+      },
+      "ticket": {
+        "label": "סוג כרטיס",
+        "full": "כרטיס מלא",
+        "student": "סטודנט",
+        "column": "כרטיס",
+        "answer1": "מלא",
+        "answer2": "סטודנט",
+        "answer3": "מלא"
+      },
+      "days": {
+        "label": "ימי הגעה",
+        "wed": "רביעי",
+        "thu": "חמישי",
+        "fri": "שישי",
+        "column": "ימים",
+        "answer1": "ד׳, ה׳",
+        "answer2": "ו׳",
+        "answer3": "ה׳, ו׳"
+      }
     },
     "getStartedToday": "יצירת טופס",
     "examples": {
@@ -243,72 +282,7 @@
   },
   "samples": {
     "vendor": {
-      "title": "קליטת ספק",
-      "heading": "כל מה שצריך לפני הזמנת הרכש הראשונה.",
-      "prompt": "טופס לקליטת ספק חדש. מתחילים ב<company>שם החברה הרשמי, מספר רישום ומדינה</company>. אחר כך <contacts>איש קשר עם טלפון ואימייל לחשבוניות</contacts>. לבקש <payment>IBAN, מטבע ותנאי תשלום: שוטף 15, 30 או 60</payment>. לסיום, <compliance>תקנים, תוקף הביטוח והקוד האתי שלנו</compliance>.",
-      "sections": {
-        "company": "החברה",
-        "contacts": "אנשי קשר",
-        "payment": "תשלום",
-        "compliance": "תקנים"
-      },
-      "fields": {
-        "legal_name": "שם החברה הרשמי",
-        "registration": "מספר רישום",
-        "country": "מדינה",
-        "main_contact": "איש קשר ראשי",
-        "contact_phone": "טלפון",
-        "billing_email": "אימייל לחשבוניות",
-        "iban": "IBAN",
-        "currency": "מטבע החשבונית",
-        "terms": "תנאי תשלום",
-        "certifications": "תקנים שיש לכם",
-        "insurance": "תוקף הביטוח",
-        "conduct": "קראנו את הקוד האתי לספקים ואנחנו מסכימים לו"
-      },
-      "placeholders": {
-        "legal_name": "אספקת הצפון בע״מ",
-        "registration": "51-482-7730",
-        "country": "בחירת מדינה",
-        "main_contact": "נועה כהן",
-        "billing_email": "billing@company.com",
-        "currency": "בחירת מטבע"
-      },
-      "options": {
-        "country": [
-          "גרמניה",
-          "ישראל",
-          "בריטניה",
-          "ארצות הברית"
-        ],
-        "currency": [
-          "EUR",
-          "GBP",
-          "ILS",
-          "USD"
-        ],
-        "terms": [
-          "שוטף 15",
-          "שוטף 30",
-          "שוטף 60"
-        ],
-        "certifications": [
-          "ISO 9001",
-          "ISO 27001",
-          "SOC 2"
-        ]
-      },
-      "answers": {
-        "legal_name1": "אספקת הצפון",
-        "main_contact1": "נועה כהן",
-        "currency1": "ILS",
-        "legal_name2": "דפוס הנמל",
-        "main_contact2": "תום אדר",
-        "currency2": "EUR",
-        "legal_name3": "אריזות הגליל",
-        "main_contact3": "מאיה לוי",
-        "currency3": "ILS"
-      }
+      "prompt": "טופס לקליטת ספק חדש. מתחילים ב<company>שם החברה הרשמי, מספר רישום ומדינה</company>. אחר כך <contacts>איש קשר עם טלפון ואימייל לחשבוניות</contacts>. לבקש <payment>IBAN, מטבע ותנאי תשלום: שוטף 15, 30 או 60</payment>. לסיום, <compliance>תקנים, תוקף הביטוח והקוד האתי שלנו</compliance>."
     },
     "conference": {
       "title": "הרשמה לכנס",

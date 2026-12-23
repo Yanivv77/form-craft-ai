@@ -39,6 +39,16 @@ test("the hero video waits for a click when the visitor prefers reduced motion",
   await expect.poll(paused).toBe(false);
 });
 
+test("the steps play when the visitor reaches them, and end with the whole picture", async ({ page }) => {
+  await page.goto("/");
+  const steps = page.locator("#how-it-works li");
+  const waiting = page.locator("#how-it-works li[data-waiting]");
+  await expect(waiting).toHaveCount(3);
+  await steps.first().evaluate((step) => step.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(waiting).toHaveCount(0);
+  await expect(steps.nth(2).getByText("Noa C.")).toHaveCSS("opacity", "1");
+});
+
 test("guests can try and reset a sample without submitting any data", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "See sample forms" }).click();

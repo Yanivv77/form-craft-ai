@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import Examples from "./Examples";
 import HeroVideo from "./HeroVideo";
+import HowItWorks from "./HowItWorks";
 import Logo from "./Logo";
-import StepPreview from "./StepPreview";
 
 export default function Hero() {
   const t = useTranslations("hero");
@@ -35,20 +35,7 @@ export default function Hero() {
         <HeroVideo />
       </section>
 
-      <section id="how-it-works" className="bg-band py-16 text-band-foreground md:py-24">
-        <div className="mx-auto w-[88%] max-w-[1220px]">
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t("howItWorks")}</h2>
-          <ol className="mt-10 grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-8">
-            {([1, 2, 3] as const).map((step) => (
-              <li key={step} className="min-w-0">
-                <StepPreview step={step} />
-                <h3 className="mt-6 text-lg font-semibold">{t(`steps.step${step}Title`)}</h3>
-                <p className="mt-2 max-w-[24rem] text-pretty leading-7 opacity-80">{t(`steps.step${step}Description`)}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      <HowItWorks />
 
       <Examples />
 

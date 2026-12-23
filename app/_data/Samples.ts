@@ -4,28 +4,6 @@ type SampleField = { name: string; type: FieldType; required?: boolean };
 
 /** What each sample form asks, by section. The wording lives in the `samples` translations. */
 const SAMPLES = {
-  vendor: {
-    company: [
-      { name: "legal_name", type: "text", required: true },
-      { name: "registration", type: "text", required: true },
-      { name: "country", type: "select" },
-    ],
-    contacts: [
-      { name: "main_contact", type: "text", required: true },
-      { name: "contact_phone", type: "tel" },
-      { name: "billing_email", type: "email", required: true },
-    ],
-    payment: [
-      { name: "iban", type: "text", required: true },
-      { name: "currency", type: "select" },
-      { name: "terms", type: "radio" },
-    ],
-    compliance: [
-      { name: "certifications", type: "checkbox" },
-      { name: "insurance", type: "date" },
-      { name: "conduct", type: "checkbox", required: true },
-    ],
-  },
   conference: {
     attendee: [
       { name: "full_name", type: "text", required: true },
