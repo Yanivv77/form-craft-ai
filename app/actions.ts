@@ -19,12 +19,12 @@ const toPrompt = (text: string) => String(text).trim().slice(0, MAX_DESCRIPTION_
 
 /** Runs an AI call as one of the account's uses. A call that throws costs nothing. */
 async function spendAiUse<T>(accountId: string, call: () => Promise<T>): Promise<T | "noAiUses" | "failed"> {
-  if (!(await forms.takeAiUse(accountId))) return "noAiUses";
+  if (!(await forms().takeAiUse(accountId))) return "noAiUses";
   try {
     return await call();
   } catch (error) {
     console.error("AI call failed", error);
-    await forms.returnAiUse(accountId);
+    await forms().returnAiUse(accountId);
     return "failed";
   }
 }
@@ -34,10 +34,10 @@ export async function createForm(description: string): Promise<{ error: CreateFo
   const prompt = toPrompt(description);
   if (!prompt) return { error: "empty" };
   // Checked before the form limit, whose message tells people to delete a form. Without uses that would not help.
-  if ((await forms.aiUsesLeft(accountId)) === 0) return { error: "noAiUses" };
-  if ((await forms.count(owner)) >= MAX_FORMS) return { error: "limit" };
+  if ((await forms().aiUsesLeft(accountId)) === 0) return { error: "noAiUses" };
+  if ((await forms().count(owner)) >= MAX_FORMS) return { error: "limit" };
 
-  const id = await spendAiUse(accountId, async () => forms.create(owner, await generateForm(prompt)));
+  const id = await spendAiUse(accountId, async () => forms().create(owner, await generateForm(prompt)));
   if (typeof id === "string") return { error: id };
   revalidatePath("/dashboard", "layout");
   redirect(`/edit-form/${id}`);
@@ -54,47 +54,47 @@ export async function changeForm(
   if (!prompt) return { error: "empty" };
   const base = toFormDefinition(shown);
   // Saving the form over itself checks both the owner and the version, before a use is spent.
-  const before = await forms.saveDefinition(owner, Number(id), base, base);
+  const before = await forms().saveDefinition(owner, Number(id), base, base);
   if (before !== "saved") return { error: before === "notFound" ? "failed" : before };
 
   const result = await spendAiUse(accountId, async () => {
     const definition = await reviseForm(base, prompt);
-    return { definition, saved: await forms.saveDefinition(owner, Number(id), definition, base) };
+    return { definition, saved: await forms().saveDefinition(owner, Number(id), definition, base) };
   });
   if (typeof result === "string") return { error: result };
   if (result.saved === "saved") return { definition: result.definition };
-  await forms.returnAiUse(accountId);
+  await forms().returnAiUse(accountId);
   return { error: result.saved === "notFound" ? "failed" : result.saved };
 }
 
 /** Saves an edit of `base`, the last version this editor knows is stored. */
 export async function saveDefinition(id: number, definition: FormDefinition, base: FormDefinition): Promise<SaveResult> {
-  return forms.saveDefinition(await requireOwner(), Number(id), toFormDefinition(definition), toFormDefinition(base), {
+  return forms().saveDefinition(await requireOwner(), Number(id), toFormDefinition(definition), toFormDefinition(base), {
     mayBeRepeat: true,
   });
 }
 
 export async function saveSettings(id: number, settings: Partial<FormSettings>): Promise<boolean> {
-  return forms.saveSettings(await requireOwner(), Number(id), formSettings.partial().parse(settings));
+  return forms().saveSettings(await requireOwner(), Number(id), formSettings.partial().parse(settings));
 }
 
 export async function deleteForm(id: number): Promise<boolean> {
-  const deleted = await forms.remove(await requireOwner(), Number(id));
+  const deleted = await forms().remove(await requireOwner(), Number(id));
   revalidatePath("/dashboard", "layout");
   return deleted;
 }
 
 export async function submitResponse(id: number, answers: FormAnswers): Promise<SubmitResult> {
-  if (!(await forms.takeSubmission(Number(id), await visitorKey()))) return "tooMany";
-  return forms.submit(Number(id), answers, await getUserEmail());
+  if (!(await forms().takeSubmission(Number(id), await visitorKey()))) return "tooMany";
+  return forms().submit(Number(id), answers, await getUserEmail());
 }
 
 /**
- * Tells visitors apart without storing their address. Vercel overwrites this header, so a visitor cannot fake it there.
- * Behind any other proxy, that proxy must do the same.
+ * Tells visitors apart without storing their address. Cloudflare sets this header itself, so a visitor cannot fake it.
+ * It leaves what a visitor sends in `x-forwarded-for`, so that one cannot be trusted.
  */
 async function visitorKey(): Promise<string> {
-  const address = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "";
+  const address = (await headers()).get("cf-connecting-ip") ?? "";
   return createHash("sha256").update(address).digest("hex");
 }
 

@@ -7,11 +7,11 @@ import { forms, requireOwner } from "@/lib/server";
 export async function GET(_request: Request, { params }: { params: Promise<{ formId: string }> }) {
   const owner = await requireOwner();
   const id = toFormId((await params).formId);
-  const form = id && (await forms.getOwned(owner, id));
+  const form = id && (await forms().getOwned(owner, id));
   if (!form) return new Response("Not found", { status: 404 });
 
   const t = await getTranslations("dashboard.responses");
-  const [header, ...rows] = toResponseTable(form.definition, await forms.listResponses(owner, form.id), {
+  const [header, ...rows] = toResponseTable(form.definition, await forms().listResponses(owner, form.id), {
     date: t("date"),
     respondent: t("respondent"),
   });

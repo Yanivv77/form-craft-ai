@@ -6,7 +6,7 @@ import PromptComposer from "./_components/PromptComposer";
 export default async function Dashboard() {
   const [t, formList] = await Promise.all([
     getTranslations("dashboard"),
-    requireOwner().then((owner) => forms.list(owner)),
+    requireOwner().then((owner) => forms().list(owner)),
   ]);
 
   return (

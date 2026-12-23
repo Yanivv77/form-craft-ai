@@ -14,13 +14,13 @@ type Props = { params: Promise<{ formId: string }>; searchParams: Promise<{ page
 export default async function FormResponses({ params, searchParams }: Props) {
   const owner = await requireOwner();
   const id = toFormId((await params).formId);
-  const form = id && (await forms.getOwned(owner, id));
+  const form = id && (await forms().getOwned(owner, id));
   if (!form) notFound();
 
   const page = toFormId(String((await searchParams).page ?? 1)) ?? 1;
   const [t, { responses, total }] = await Promise.all([
     getTranslations("dashboard.responses"),
-    forms.pageOfResponses(owner, form.id, page),
+    forms().pageOfResponses(owner, form.id, page),
   ]);
   const pages = Math.max(1, Math.ceil(total / RESPONSES_PER_PAGE));
   if (page > pages) notFound();

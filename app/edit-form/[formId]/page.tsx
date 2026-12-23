@@ -6,8 +6,8 @@ import FormEditor from "../_components/FormEditor";
 export default async function EditFormPage({ params }: { params: Promise<{ formId: string }> }) {
   const owner = await requireOwner();
   const id = toFormId((await params).formId);
-  const form = id && (await forms.getOwned(owner, id));
+  const form = id && (await forms().getOwned(owner, id));
   if (!form) notFound();
 
-  return <FormEditor form={form} aiUsesLeft={await forms.aiUsesLeft(await requireAccountId())} />;
+  return <FormEditor form={form} aiUsesLeft={await forms().aiUsesLeft(await requireAccountId())} />;
 }

@@ -1,9 +1,11 @@
 import "server-only";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { db } from "@/configs/db";
+import { cache } from "react";
+import { createDb } from "@/configs/db";
 import { formStore } from "./forms";
 
-export const forms = formStore(db);
+/** The form queries of the current request. */
+export const forms = cache(() => formStore(createDb()));
 
 export async function getUserEmail(): Promise<string | undefined> {
   return (await currentUser())?.primaryEmailAddress?.emailAddress;

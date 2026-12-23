@@ -22,7 +22,7 @@ Next.js App Router, Clerk, Drizzle on Postgres, next-intl (English and Hebrew), 
 ## Rules
 
 - Database and Gemini access stay on the server. Never give a secret a `NEXT_PUBLIC_` name.
-- `proxy.ts` only redirects guests. Pages and actions still call `requireOwner()`.
+- `middleware.ts` only redirects guests. Pages and actions still call `requireOwner()`.
 - Production has rows written by older versions. Read them through `parseFormDefinition`, never `JSON.parse`.
 - Every visible text goes in both `locales/en` and `locales/he`. A test compares the two.
 - Use the `verify-formcraft` skill to check a change in the browser.

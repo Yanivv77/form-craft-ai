@@ -13,7 +13,7 @@ type Props = { params: Promise<{ formid: string }> };
 // The page and its metadata both need the form. This reads it once.
 const getForm = cache(async (rawId: string) => {
   const id = toFormId(rawId);
-  return id === undefined ? undefined : forms.getPublic(id);
+  return id === undefined ? undefined : forms().getPublic(id);
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

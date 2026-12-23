@@ -76,7 +76,7 @@ npm run dev
 
 Run `npm run db:push` again after any change to `configs/schema.ts`, before you deploy the code that needs it.
 
-The limit on form submissions tells visitors apart by the `x-forwarded-for` header. Vercel sets it. If you host the app elsewhere, your proxy must overwrite what the visitor sends.
+The limit on form submissions tells visitors apart by the `cf-connecting-ip` header. Cloudflare sets it. If you host the app elsewhere, your proxy must set it and overwrite what the visitor sends.
 
 ## Checks
 ```bash

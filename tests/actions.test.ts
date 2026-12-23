@@ -14,9 +14,7 @@ const { store, gemini } = vi.hoisted(() => ({
 
 vi.mock("@/lib/generate-form", () => gemini);
 vi.mock("@/lib/server", () => ({
-  get forms() {
-    return store.current;
-  },
+  forms: () => store.current,
   requireOwner: async () => OWNER,
   requireAccountId: async () => ACCOUNT,
   getUserEmail: async () => OWNER,

@@ -6,7 +6,7 @@ import ExportButton from "./_components/ExportButton";
 export default async function Responses() {
   const [t, formList] = await Promise.all([
     getTranslations("dashboard.responses"),
-    requireOwner().then((owner) => forms.list(owner)),
+    requireOwner().then((owner) => forms().list(owner)),
   ]);
 
   return (
