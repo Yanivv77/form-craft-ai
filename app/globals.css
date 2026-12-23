@@ -1,0 +1,105 @@
+@tailwind base;
+  @tailwind components;
+  @tailwind utilities;
+
+  @layer base {
+    :root {
+      --background: 80 14% 97%;
+      --foreground: 160 30% 9%;
+
+      --card: 0 0% 100%;
+      --card-foreground: 160 30% 9%;
+
+      --popover: 0 0% 100%;
+      --popover-foreground: 160 30% 9%;
+
+      --primary: 158 82% 23%;
+      --primary-foreground: 0 0% 100%;
+
+      --secondary: 150 30% 88%;
+      --secondary-foreground: 160 30% 9%;
+
+      --muted: 120 8% 93%;
+      --muted-foreground: 160 8% 34%;
+
+      --accent: 150 30% 92%;
+      --accent-foreground: 160 30% 9%;
+
+      --destructive: 0 72% 48%;
+      --destructive-foreground: 0 0% 100%;
+
+      --border: 150 8% 84%;
+      --input: 150 7% 72%;
+      --ring: 158 82% 23%;
+
+      /* The tab colors mark the sections of the sample form. They are lines and dots, never text. */
+      --band: 160 62% 14%;
+      --band-foreground: 0 0% 100%;
+      --tab-yellow: 40 96% 46%;
+      --tab-red: 12 82% 54%;
+      --tab-green: 152 62% 40%;
+      --tab-blue: 212 82% 52%;
+
+      --radius: 0.5rem;
+    }
+
+    .dark {
+      --background: 222.2 84% 4.9%;
+      --foreground: 210 40% 98%;
+
+      --card: 222.2 84% 4.9%;
+      --card-foreground: 210 40% 98%;
+
+      --popover: 222.2 84% 4.9%;
+      --popover-foreground: 210 40% 98%;
+
+      --primary: 210 40% 98%;
+      --primary-foreground: 222.2 47.4% 11.2%;
+
+      --secondary: 217.2 32.6% 17.5%;
+      --secondary-foreground: 210 40% 98%;
+
+      --muted: 217.2 32.6% 17.5%;
+      --muted-foreground: 215 20.2% 65.1%;
+
+      --accent: 217.2 32.6% 17.5%;
+      --accent-foreground: 210 40% 98%;
+
+      --destructive: 0 62.8% 30.6%;
+      --destructive-foreground: 210 40% 98%;
+
+      --border: 217.2 32.6% 17.5%;
+      --input: 217.2 32.6% 17.5%;
+      --ring: 212.7 26.8% 83.9%;
+    }
+  }
+
+  @layer base {
+    * {
+      @apply border-border;
+    }
+    body {
+      @apply bg-background text-foreground;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      html {
+        scroll-behavior: smooth;
+      }
+    }
+  }
+
+  @layer components {
+    .form-card {
+      @apply flex flex-col rounded-xl border bg-card p-6;
+    }
+
+    /* One line of text someone typed. It follows its own direction, so the cut always falls at its end. */
+    .typed-line {
+      @apply truncate ltr:text-left rtl:text-right;
+      unicode-bidi: plaintext;
+    }
+
+    .form-list {
+      @apply divide-y overflow-hidden rounded-xl border bg-card;
+    }
+  }
