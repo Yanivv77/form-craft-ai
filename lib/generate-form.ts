@@ -3,8 +3,8 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { FIELD_TYPES, parseFormDefinition, type FormDefinition } from "./form-definition";
 
 const DEFAULT_MODEL = "gemini-3.8-flash";
-/** A model that does not answer must fail, so the user sees an error and gets the AI use back. */
-const TIMEOUT_MS = 60_000;
+/** Gemini sometimes refuses a call or never answers it. A second try usually works, and gets time for a long form. */
+const TRY_TIMEOUTS_MS = [20_000, 60_000];
 
 const FIELD_RULES = `Give each field a unique snake_case English fieldName.
 Give select, radio and multi-choice checkbox fields their options. Leave options empty for every other type.
@@ -57,12 +57,22 @@ export async function reviseForm(form: FormDefinition, change: string): Promise<
 }
 
 async function askForForm(systemInstruction: string, contents: string): Promise<FormDefinition> {
+  const [first, second] = TRY_TIMEOUTS_MS;
+  try {
+    return await askOnce(systemInstruction, contents, first);
+  } catch (error) {
+    console.warn("Gemini failed, trying once more", error);
+    return askOnce(systemInstruction, contents, second);
+  }
+}
+
+async function askOnce(systemInstruction: string, contents: string, timeout: number): Promise<FormDefinition> {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const response = await ai.models.generateContent({
     model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
     contents,
     config: {
-      httpOptions: { timeout: TIMEOUT_MS },
+      httpOptions: { timeout },
       systemInstruction,
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA,

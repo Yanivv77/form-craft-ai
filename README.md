@@ -2,7 +2,7 @@
 
 Describe a form in English or Hebrew. FormCraftAI turns your prompt into editable questions, groups them into sections, and gives you a link to share.
 
-[Watch the 25-second demo](docs/media/formcraftai.mp4) · [Run locally](#quick-start)
+[Open the app](https://form-craft-ai.yanivv77.workers.dev) · [Watch the 25-second demo](docs/media/formcraftai.mp4) · [Run locally](#quick-start)
 
 <a href="docs/media/formcraftai.mp4">
   <picture>
