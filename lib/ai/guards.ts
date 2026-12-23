@@ -62,9 +62,16 @@ const userUses = (userId: string): Counter => ({
 	key: userId,
 });
 
-/** Counts one use unless the limit is reached. One statement, so two requests at once cannot both take the last one. */
-async function take(db: Db, counter: Counter, limit: number): Promise<boolean> {
-	const taken = await db
+const matches = (counter: Counter) =>
+	and(
+		eq(usage.day, counter.day),
+		eq(usage.scope, counter.scope),
+		eq(usage.key, counter.key),
+	);
+
+/** Counts one use, unless the limit is reached. Then it returns no row. */
+const take = (db: Db, counter: Counter, limit: number) =>
+	db
 		.insert(usage)
 		.values({ ...counter, count: 1 })
 		.onConflictDoUpdate({
@@ -73,22 +80,12 @@ async function take(db: Db, counter: Counter, limit: number): Promise<boolean> {
 			setWhere: lt(usage.count, limit),
 		})
 		.returning({ count: usage.count });
-	return taken.length > 0;
-}
 
-const matches = (counter: Counter) =>
-	and(
-		eq(usage.day, counter.day),
-		eq(usage.scope, counter.scope),
-		eq(usage.key, counter.key),
-	);
-
-async function giveBack(db: Db, counter: Counter): Promise<void> {
-	await db
+const giveBack = (db: Db, counter: Counter) =>
+	db
 		.update(usage)
 		.set({ count: sql`${usage.count} - 1` })
 		.where(and(matches(counter), gt(usage.count, 0)));
-}
 
 /** How many AI uses an account has left. Guests have a daily limit instead. */
 export async function aiUsesLeft(db: Db, userId: string): Promise<number> {
@@ -111,31 +108,51 @@ export type LimitProblem = "budget" | "guest_limit" | "user_limit" | "user_day";
 export async function payForCall(
 	db: Db,
 	{ ip, userId }: { ip: string; userId?: string },
-): Promise<{ refund: () => Promise<void> } | { error: LimitProblem }> {
-	if (!(await take(db, budget(), LIMITS.DAILY_BUDGET))) {
-		return { error: "budget" };
+): Promise<
+	| { usesLeft: number | null; refund: () => Promise<void> }
+	| { error: LimitProblem }
+> {
+	const total = userId && userUses(userId);
+	const checks: { counter: Counter; limit: number; error: LimitProblem }[] = [
+		{ counter: budget(), limit: LIMITS.DAILY_BUDGET, error: "budget" },
+		...(userId && total
+			? [
+					{ counter: total, limit: MAX_AI_USES, error: "user_limit" as const },
+					{
+						counter: userCalls(userId),
+						limit: LIMITS.USER_CALLS_PER_DAY,
+						error: "user_day" as const,
+					},
+				]
+			: [
+					{
+						counter: guestUses(ip),
+						limit: LIMITS.ANON_PER_DAY,
+						error: "guest_limit" as const,
+					},
+				]),
+	];
+
+	// One transaction, so an error halfway charges nobody.
+	const [first, ...others] = checks.map(({ counter, limit }) =>
+		take(db, counter, limit),
+	);
+	const taken = await db.batch([first, ...others]);
+
+	const refused = checks.find((_, i) => taken[i].length === 0);
+	if (refused) {
+		const [undo, ...more] = checks
+			.filter((_, i) => taken[i].length > 0)
+			.map(({ counter }) => giveBack(db, counter));
+		if (undo) await db.batch([undo, ...more]);
+		return { error: refused.error };
 	}
-	const refuse = async (error: LimitProblem) => {
-		await giveBack(db, budget());
-		return { error };
+	return {
+		usesLeft: total ? MAX_AI_USES - taken[1][0].count : null,
+		refund: async () => {
+			if (total) await giveBack(db, total);
+		},
 	};
-
-	if (!userId) {
-		if (!(await take(db, guestUses(ip), LIMITS.ANON_PER_DAY))) {
-			return refuse("guest_limit");
-		}
-		return { refund: async () => {} };
-	}
-
-	if (!(await take(db, userUses(userId), MAX_AI_USES))) {
-		return refuse("user_limit");
-	}
-	const refund = () => giveBack(db, userUses(userId));
-	if (!(await take(db, userCalls(userId), LIMITS.USER_CALLS_PER_DAY))) {
-		await refund();
-		return refuse("user_day");
-	}
-	return { refund };
 }
 
 /** An idea someone already had is answered from the cache, for free. */

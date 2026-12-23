@@ -124,7 +124,8 @@
 			"date": "Enter a valid date.",
 			"too_long": "This answer is too long.",
 			"invalid": "Check this answer."
-		}
+		},
+		"required": "(required)"
 	},
 	"Dashboard": {
 		"title": "Your forms",
@@ -180,7 +181,7 @@
 		"apply": "Make the change",
 		"applying": "Changing…",
 		"undo": "Undo",
-		"summary": "Done. Questions added: {added}, changed: {changed}, removed: {removed}."
+		"summary": "Done. Questions added: {added}, changed: {changed}, removed: {removed}. {sections, select, changed {Sections updated.} other {}}"
 	},
 	"FormProblems": {
 		"invalid": "Something in this form can't be saved. Check the questions and try again.",

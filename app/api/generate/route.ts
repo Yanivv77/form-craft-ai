@@ -62,13 +62,13 @@ export async function POST(request: Request): Promise<Response> {
 
 	const db = getDb(env);
 	const userId = (await getOptionalUser())?.id;
-	const usesLeft = async () => (userId ? aiUsesLeft(db, userId) : null);
+	const usesLeft = userId ? await aiUsesLeft(db, userId) : null;
+	// Also for ideas from the cache. The AI makes no more forms for this account.
+	if (usesLeft === 0) return reply({ error: "user_limit" }, 429);
 
 	const hash = await normalizeHash(prompt);
 	const cached = current ? null : await findCached(db, hash);
-	if (cached) {
-		return reply({ ...cached, cached: true, usesLeft: await usesLeft() });
-	}
+	if (cached) return reply({ ...cached, cached: true, usesLeft });
 
 	const payment = await payForCall(db, { ip: getClientIp(request), userId });
 	if ("error" in payment) return reply(payment, 429);
@@ -82,6 +82,11 @@ export async function POST(request: Request): Promise<Response> {
 	}
 
 	const { form, locale } = result;
-	if (!current) await cacheResult(db, hash, form, locale);
-	return reply({ form, locale, usesLeft: await usesLeft() });
+	if (!current) {
+		// The form is paid for. It must arrive even if the cache does not work.
+		await cacheResult(db, hash, form, locale).catch((error) =>
+			console.error("Could not cache a generated form:", error),
+		);
+	}
+	return reply({ form, locale, usesLeft: payment.usesLeft });
 }

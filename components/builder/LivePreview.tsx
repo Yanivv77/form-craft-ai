@@ -56,6 +56,7 @@ export function LivePreview({ form }: { form: FormDef }) {
 								key={field.id}
 								field={field}
 								label={field.label || t("untitledQuestion")}
+								requiredText={tForm("required")}
 							>
 								<FieldControl field={field} disabled />
 							</Question>

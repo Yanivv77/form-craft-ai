@@ -216,8 +216,15 @@ test("responses come in pages of 50", async ({ page }) => {
 		page.getByRole("heading", { name: "Responses (51)" }),
 	).toBeVisible();
 	await expect(page.getByTestId("open-response")).toHaveCount(50);
+	const names = () =>
+		page
+			.getByTestId("responses-table")
+			.getByText(/^Guest \d+$/)
+			.allTextContents();
+	const newer = await names();
 	await page.getByRole("link", { name: "Older" }).click();
 	await expect(page.getByTestId("open-response")).toHaveCount(1);
+	expect(new Set([...newer, ...(await names())]).size).toBe(51);
 	await page.goto(`${url}?page=99`);
 	await expect(page.getByTestId("open-response")).toHaveCount(1);
 });

@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { publish } from "./publish";
 
 const FORM = {
 	title: "Conference sign-up",
@@ -18,24 +19,6 @@ const FORM = {
 		{ id: "note", label: "Notes", type: "long_text", required: false },
 	],
 };
-
-/** Saves a form as a new owner and returns its owner page and public link. */
-async function publish(page: Page, form: unknown, locale = "en") {
-	await page.route("**/api/generate", (route) =>
-		route.fulfill({ json: { form, locale, usesLeft: 9 } }),
-	);
-	const email = `long-${crypto.randomUUID()}@example.com`;
-	await page.request.post("/api/test/seed-session", { data: { email } });
-	await page.goto("/en");
-	await page.getByLabel("Form idea").fill("conference");
-	await page.getByTestId("generate").click();
-	await page.getByTestId("to-preview").click();
-	await page.getByTestId("save-form").click();
-	await expect(page).toHaveURL(/\/en\/forms\/[a-z0-9]+$/);
-	const owner = page.url();
-	const share = await page.getByTestId("share-link").getAttribute("href");
-	return { owner, share: share as string };
-}
 
 test("a long form goes part by part and survives a refresh", async ({
 	page,
@@ -84,6 +67,31 @@ test("a long form goes part by part and survives a refresh", async ({
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(390);
+});
+
+test("clicking Save twice saves one form", async ({ page }) => {
+	await page.route("**/api/generate", (route) =>
+		route.fulfill({ json: { form: FORM, locale: "en", usesLeft: 9 } }),
+	);
+	const email = `twice-${crypto.randomUUID()}@example.com`;
+	await page.request.post("/api/test/seed-session", { data: { email } });
+	await page.goto("/en");
+	await page.getByLabel("Form idea").fill("conference");
+	await page.getByTestId("generate").click();
+	await page.getByTestId("to-preview").click();
+
+	// Hold the next page back, so the time after the save lasts long enough.
+	await page.route(/\/en\/forms\/[a-z0-9]+\?_rsc/, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 1500));
+		await route.continue();
+	});
+	const opening = page.waitForRequest(/\/en\/forms\/[a-z0-9]+\?_rsc/);
+	await page.getByTestId("save-form").click();
+	await opening;
+	await expect(page.getByTestId("save-form")).toBeDisabled({ timeout: 1000 });
+	await expect(page).toHaveURL(/\/en\/forms\/[a-z0-9]+$/);
+	await page.goto("/en/forms");
+	await expect(page.getByTestId("view-responses")).toHaveCount(1);
 });
 
 test("a Hebrew form explains problems in Hebrew", async ({ page }) => {
@@ -160,4 +168,59 @@ test("headings can be added and moved, and passwords are refused", async ({
 	await page.getByRole("button", { name: "Next" }).click();
 	await expect(page.getByRole("heading", { name: "Part two" })).toBeVisible();
 	await expect(page.getByLabel("Second")).toBeVisible();
+});
+
+test("a question reworded meanwhile is asked again, not answered blindly", async ({
+	page,
+	browser,
+}) => {
+	const { owner, share } = await publish(page, {
+		...FORM,
+		fields: [
+			{ id: "ok", label: "May we call?", type: "short_text", required: false },
+			{ id: "h", type: "section", label: "More" },
+			{ id: "note", label: "Notes", type: "long_text", required: false },
+		],
+	});
+	const guest = await (await browser.newContext()).newPage();
+	await guest.goto(share);
+	await guest.getByLabel("May we call?").fill("Yes");
+	await guest.getByRole("button", { name: "Next" }).click();
+	await guest.getByLabel("Notes").fill("Hello");
+
+	// A blank question that was added and removed again must not block saving.
+	await page.goto(`${owner}/edit`);
+	await page.getByLabel("Question label").first().fill("May we charge you?");
+	await page.getByRole("button", { name: "Add question" }).click();
+	await page.getByRole("button", { name: "Remove question" }).last().click();
+	await page.getByTestId("to-preview").click();
+	await page.getByTestId("save-form").click();
+	await expect(page).toHaveURL(owner);
+
+	await guest.getByRole("button", { name: "Submit" }).click();
+	await expect(guest.getByRole("alert").first()).toContainText("has changed");
+	await guest.reload();
+	await expect(guest.getByLabel("May we charge you?")).toHaveValue("");
+	await guest.getByRole("button", { name: "Next" }).click();
+	await expect(guest.getByLabel("Notes")).toHaveValue("Hello");
+	await guest.getByRole("button", { name: "Submit" }).click();
+	await expect(guest.getByTestId("thank-you")).toBeVisible();
+	await page.reload();
+	await expect(page.getByTestId("responses-table")).toContainText("Hello");
+	await expect(page.getByTestId("responses-table")).not.toContainText("Yes");
+});
+
+test("before the page is ready, answers cannot end up in the address", async ({
+	page,
+	browser,
+}) => {
+	const { share } = await publish(page, FORM);
+	const context = await browser.newContext({ javaScriptEnabled: false });
+	const guest = await context.newPage();
+	await guest.goto(share);
+	await guest.getByLabel("Your name").fill("Dana");
+	await expect(guest.getByRole("button", { name: "Next" })).toBeDisabled();
+	await guest.getByLabel("Your name").press("Enter");
+	expect(new URL(guest.url()).search).toBe("");
+	await expect(guest.locator("form")).toHaveAttribute("method", "post");
 });

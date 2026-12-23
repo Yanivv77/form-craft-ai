@@ -102,65 +102,125 @@ export function normalizeField(raw: unknown): Field | null {
 	return asksForPassword(field) ? null : field;
 }
 
-/**
- * Puts a heading before each section. The model names the section on every
- * field, so fields that share a name are collected under one heading even if
- * the model scattered them. A single section needs no heading.
- */
-function withHeadings(sections: Map<string, Field[]>): FormItem[] {
-	if (sections.size < 2) return [...sections.values()].flat();
-	const titled = [...sections].filter(([title]) => title);
-	return [
-		...(sections.get("") ?? []),
-		...titled.flatMap(([label, fields]): FormItem[] => [
-			{ id: newFieldId(), type: "section", label },
-			...fields,
-		]),
-	];
+interface Entry {
+	field: Field;
+	ref?: string;
+	section: string;
 }
+
+/** The usable fields of a model reply, in order, with what the model said about each. */
+function readEntries(raw: unknown): Entry[] {
+	const entries: Entry[] = [];
+	let section = "";
+	for (const item of Array.isArray(raw) ? raw : []) {
+		if (entries.length >= MAX_QUESTIONS) break;
+		const field = normalizeField(item);
+		if (!field) continue;
+		const said = item as { ref?: unknown; section?: unknown };
+		// Without a section of its own, a field stays with the one before it.
+		section =
+			(typeof said.section === "string" && said.section.trim()) || section;
+		const ref = typeof said.ref === "string" ? said.ref : undefined;
+		entries.push({ field, ref, section });
+	}
+	return entries;
+}
+
+function readTexts(raw: unknown) {
+	const r = (raw && typeof raw === "object" ? raw : {}) as Record<
+		string,
+		unknown
+	>;
+	return {
+		title: typeof r.title === "string" ? r.title.trim() : "",
+		description: typeof r.description === "string" ? r.description.trim() : "",
+		entries: readEntries(r.fields),
+	};
+}
+
+const heading = (label: string): FormItem => ({
+	id: newFieldId(),
+	type: "section",
+	label,
+});
 
 /**
  * Turn untrusted model output into a clean FormDef: map type synonyms, demote
  * choice-without-options to text, assign Web-Crypto ids, strip placeholders on
  * non-text types, and clamp to the field/option caps. Always returns a value;
- * the caller Zod-validates the result. In an edit, `idsByRef` maps the refs the
- * model was given back to field ids, so kept questions keep their answers.
+ * the caller Zod-validates the result.
+ *
+ * The model names the section on every field, so fields that share a name are
+ * collected under one heading even if the model scattered them. A single
+ * section needs no heading.
  */
-export function normalizeFormDef(
+export function normalizeFormDef(raw: unknown): FormDef {
+	const { title, description, entries } = readTexts(raw);
+	const sections = Map.groupBy(entries, ({ section }) => section);
+	return {
+		title: title || "Untitled form",
+		description,
+		fields: [...sections].flatMap(([label, group]) => [
+			...(label && sections.size > 1 ? [heading(label)] : []),
+			...group.map(({ field }) => field),
+		]),
+	};
+}
+
+/**
+ * Finds the question each returned field stands for, because its saved answers
+ * follow the id. A model that reorders a form may number the refs anew, so a
+ * field that kept its text is found by that text. A ref alone counts only while
+ * the type is the same. Everything else is a new question.
+ */
+function matchQuestions(
+	entries: Entry[],
+	byRef: ReadonlyMap<string, Field>,
+): Map<Entry, string> {
+	const ids = new Map<Entry, string>();
+	const free = new Set(byRef.values());
+	const claim = (find: (entry: Entry) => Field | undefined) => {
+		for (const entry of entries) {
+			if (ids.has(entry)) continue;
+			const question = find(entry);
+			if (!question || !free.delete(question)) continue;
+			ids.set(entry, question.id);
+		}
+	};
+	const byOwnRef = ({ ref }: Entry) => byRef.get(ref ?? "");
+
+	claim((entry) => {
+		const question = byOwnRef(entry);
+		return question?.label === entry.field.label ? question : undefined;
+	});
+	claim(({ field }) => [...free].find(({ label }) => label === field.label));
+	claim((entry) => {
+		const question = byOwnRef(entry);
+		return question?.type === entry.field.type ? question : undefined;
+	});
+	return ids;
+}
+
+/** Like normalizeFormDef, for a changed form. Keeps the order, every heading, and the ids of kept questions. */
+export function normalizeEdit(
 	raw: unknown,
-	idsByRef: ReadonlyMap<string, string> = new Map(),
+	current: FormDef,
+	byRef: ReadonlyMap<string, Field>,
 ): FormDef {
-	const r = (raw && typeof raw === "object" ? raw : {}) as Record<
-		string,
-		unknown
-	>;
-
-	const title =
-		typeof r.title === "string" && r.title.trim()
-			? r.title.trim()
-			: "Untitled form";
-	const description =
-		typeof r.description === "string" ? r.description.trim() : "";
-
-	const rawFields = Array.isArray(r.fields) ? r.fields : [];
-	const sections = new Map<string, Field[]>();
-	const usedIds = new Set<string>();
-	let sectionTitle = "";
-	for (const rawField of rawFields) {
-		if (usedIds.size >= MAX_QUESTIONS) break;
-		const field = normalizeField(rawField);
-		if (!field) continue;
-		const { ref, section } = rawField as { ref?: unknown; section?: unknown };
-		const id = typeof ref === "string" ? idsByRef.get(ref) : undefined;
-		if (id && !usedIds.has(id)) field.id = id;
-		usedIds.add(field.id);
-		// Without a section of its own, a field stays with the one before it.
-		sectionTitle =
-			(typeof section === "string" && section.trim()) || sectionTitle;
-		sections.set(sectionTitle, [...(sections.get(sectionTitle) ?? []), field]);
-	}
-
-	return { title, description, fields: withHeadings(sections) };
+	const { title, description, entries } = readTexts(raw);
+	const ids = matchQuestions(entries, byRef);
+	return {
+		title: title || current.title,
+		description,
+		fields: entries.flatMap((entry, i) => {
+			const { field, section } = entry;
+			const startsSection = section !== (entries[i - 1]?.section ?? "");
+			return [
+				...(startsSection ? [heading(section)] : []),
+				{ ...field, id: ids.get(entry) ?? field.id },
+			];
+		}),
+	};
 }
 
 /** Detected content locale (lowercased BCP-47-ish), or the fallback. */

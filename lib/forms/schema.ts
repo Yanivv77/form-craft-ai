@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { FIELD_TYPES } from "@/lib/forms/types";
 
-/** Questions a respondent can see. Removed ones do not count. */
 export const MAX_QUESTIONS = 40;
-/** Everything in the list, with headings and removed questions. */
-export const MAX_ITEMS = 300;
+/** Questions and headings together. */
+export const MAX_ITEMS = 80;
 export const MAX_OPTIONS = 20;
 
 const label = z.string().trim().min(1);

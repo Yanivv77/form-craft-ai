@@ -13,6 +13,8 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,
 	workers: process.env.CI ? 1 : undefined,
+	// The throwaway database is far away, so a save alone takes 2 to 3 seconds.
+	expect: { timeout: 10_000 },
 	reporter: "list",
 	use: {
 		baseURL,

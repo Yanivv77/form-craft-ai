@@ -8,8 +8,9 @@ import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
 import { forms } from "@/lib/db/schema";
 import { checkForm, type FormProblem } from "@/lib/forms/check";
-import { visibleItems } from "@/lib/forms/items";
+import { keepRemoved, visibleItems } from "@/lib/forms/items";
 import { normalizeStoredLocale } from "@/lib/forms/locale";
+import { getOwnedForm } from "@/lib/forms/queries";
 import { newFormId } from "@/lib/ids";
 
 export type SaveResult = { id: string } | { error: FormProblem | "not_found" };
@@ -29,14 +30,13 @@ export async function saveForm(input: {
 		...checked.form,
 		id,
 		ownerId: user.id,
-		// New form has no responses yet, so removed (hidden) fields can be dropped.
 		fields: visibleItems(checked.form.fields),
 		locale: normalizeStoredLocale(input.locale),
 	});
 	return { id };
 }
 
-/** Update an EXISTING owned form. Keeps hidden fields so response ids resolve. */
+/** Update an EXISTING owned form. Removed questions stay hidden so response ids resolve. */
 export async function updateForm(input: {
 	id: string;
 	form: unknown;
@@ -46,16 +46,20 @@ export async function updateForm(input: {
 	const checked = checkForm(input.form);
 	if ("error" in checked) return checked;
 
-	const updated = await getDb(getEnv())
+	const db = getDb(getEnv());
+	const stored = await getOwnedForm(db, input.id, user.id);
+	if (!stored) return { error: "not_found" };
+
+	await db
 		.update(forms)
 		.set({
 			...checked.form,
+			fields: keepRemoved(stored.fields, checked.form.fields),
 			locale: normalizeStoredLocale(input.locale),
 			updatedAt: new Date(),
 		})
-		.where(and(eq(forms.id, input.id), eq(forms.ownerId, user.id)))
-		.returning({ id: forms.id });
-	return updated[0] ?? { error: "not_found" };
+		.where(and(eq(forms.id, input.id), eq(forms.ownerId, user.id)));
+	return { id: input.id };
 }
 
 /** Delete an owned form (responses cascade) and return to the dashboard. */

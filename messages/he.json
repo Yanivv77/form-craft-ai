@@ -124,7 +124,8 @@
 			"date": "הזינו תאריך תקין.",
 			"too_long": "התשובה ארוכה מדי.",
 			"invalid": "בדקו את התשובה הזו."
-		}
+		},
+		"required": "(חובה)"
 	},
 	"Dashboard": {
 		"title": "הטפסים שלי",
@@ -180,7 +181,7 @@
 		"apply": "ביצוע השינוי",
 		"applying": "משנה…",
 		"undo": "ביטול השינוי",
-		"summary": "בוצע. שאלות שנוספו: {added}, השתנו: {changed}, הוסרו: {removed}."
+		"summary": "בוצע. שאלות שנוספו: {added}, השתנו: {changed}, הוסרו: {removed}. {sections, select, changed {החלקים עודכנו.} other {}}"
 	},
 	"FormProblems": {
 		"invalid": "משהו בטופס הזה לא ניתן לשמירה. בדקו את השאלות ונסו שוב.",

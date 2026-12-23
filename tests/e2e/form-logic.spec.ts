@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { describeForm } from "@/lib/ai/generate";
-import { normalizeFormDef } from "@/lib/ai/normalize";
-import { applyAiEdit } from "@/lib/builder/ai-edit";
-import { fitAnswers } from "@/lib/forms/answer-draft";
+import { normalizeEdit, normalizeFormDef } from "@/lib/ai/normalize";
+import { summarizeEdit } from "@/lib/builder/ai-edit";
+import { fitAnswers, restoreDraft } from "@/lib/forms/answer-draft";
 import { checkForm } from "@/lib/forms/check";
-import { toParts } from "@/lib/forms/items";
+import { keepRemoved, toParts } from "@/lib/forms/items";
 import { asksForPassword } from "@/lib/forms/password";
+import { formRevision, questionWording } from "@/lib/forms/revision";
 import type { Field, FormDef, FormItem } from "@/lib/forms/types";
 import { validateSubmission } from "@/lib/forms/validate";
 import en from "@/messages/en.json";
@@ -74,29 +75,40 @@ test("AI sections become headings, scattered ones are brought together", () => {
 });
 
 test("only questions that ask for a password itself are refused", () => {
-	const asks = (label: string) =>
-		asksForPassword({ label, type: "short_text" });
+	const asks = (label: string, placeholder?: string) =>
+		asksForPassword({ label, placeholder, type: "short_text" });
 	for (const label of [
 		"Password",
 		"Enter your password:",
+		"Password (min. 8 characters)",
+		"Your Google password",
+		"What is your email password?",
+		"Enter password to continue",
+		"Choose a password for your account",
 		"סיסמה",
 		"הזינו סיסמה",
+		"סיסמת החשבון שלך",
+		"מה הסיסמה למייל שלך?",
+		"בחרו סיסמה לחשבון",
 	])
 		expect(asks(label), label).toBe(true);
+	expect(asks("Account details", "Enter your password")).toBe(true);
 	for (const label of [
 		"What makes a strong password?",
+		"What is a password?",
 		"Do you use a password manager?",
+		"Password (how often do you change it?)",
+		"How often do you change your password?",
 		"איך שומרים על סיסמה?",
+		"מהי סיסמה חזקה?",
+		"כמה פעמים החלפתם סיסמה?",
 	])
 		expect(asks(label), label).toBe(false);
 });
 
-test("removed questions do not count towards the limit", () => {
+test("a form can have 40 questions", () => {
 	const forty = Array.from({ length: 40 }, (_, i) => question(`q${i}`));
-	const removed = Array.from({ length: 20 }, (_, i) =>
-		question(`r${i}`, { hidden: true }),
-	);
-	expect(checkForm(formOf(...forty, ...removed))).toHaveProperty("form");
+	expect(checkForm(formOf(heading("s"), ...forty))).toHaveProperty("form");
 	expect(checkForm(formOf(...forty, question("x")))).toEqual({
 		error: "too_many_questions",
 	});
@@ -147,7 +159,6 @@ test("answers are checked and tidied by type", () => {
 		validateSubmission(items, {
 			mail: " a@b.com ",
 			many: ["B", "A", "A"],
-			gone: "late",
 		}),
 	).toEqual({
 		ok: true,
@@ -159,9 +170,17 @@ test("answers are checked and tidied by type", () => {
 		mail: "required",
 		many: "option",
 	});
-	expect(validateSubmission(items, { mail: "a@b.com", s: "x" }).outdated).toBe(
-		true,
-	);
+	for (const id of ["s", "gone", "never"]) {
+		const late = validateSubmission(items, { mail: "a@b.com", [id]: "x" });
+		expect(late, id).toMatchObject({ ok: false, outdated: true });
+	}
+	// Forms saved before options were trimmed.
+	const old = question("old", { type: "radio", options: [" Yes ", "No"] });
+	expect(validateSubmission([old], { old: " Yes " }).ok).toBe(true);
+	// Nothing to answer, so nothing to send.
+	expect(
+		validateSubmission([question("p", { label: "Password" })], {}).ok,
+	).toBe(false);
 	expect(
 		validateSubmission([question("t")], { t: "x".repeat(5001) }).errors,
 	).toEqual({ t: "too_long" });
@@ -184,48 +203,137 @@ test("saved answers that no longer fit the form are left out", () => {
 	expect(fitAnswers(items, null)).toEqual({});
 });
 
-test("an AI edit keeps the ids of kept questions and hides removed ones", () => {
+/** Sends a form through describeForm and back, with a change by the model. */
+function aiEdit(
+	current: FormDef,
+	change: (fields: Record<string, unknown>[]) => unknown[],
+) {
+	const { text, byRef } = describeForm(current);
+	const sent = JSON.parse(text);
+	return normalizeEdit(
+		{ ...sent, fields: change(sent.fields) },
+		current,
+		byRef,
+	);
+}
+const outline = (form: FormDef) =>
+	form.fields.map((item) =>
+		item.type === "section" ? `# ${item.label}` : item.id,
+	);
+
+test("an AI edit that changes nothing brings the same form back", () => {
+	for (const current of [
+		formOf(question("a"), question("b")),
+		formOf(heading("s", "Only"), question("a")),
+		formOf(
+			question("first"),
+			heading("s1", "Day"),
+			question("a"),
+			heading("s2", "Two"),
+			question("b"),
+			heading("s3", "Day"),
+			question("c"),
+		),
+	]) {
+		const same = aiEdit(current, (fields) => fields);
+		expect(outline(same)).toEqual(outline(current));
+		expect(summarizeEdit(current, same)).toEqual({
+			added: 0,
+			changed: 0,
+			removed: 0,
+			sections: "same",
+		});
+	}
+});
+
+test("saved answers follow their question through an AI edit", () => {
 	const current = formOf(
-		heading("s1", "One"),
-		question("a"),
-		heading("s2", "Two"),
-		question("b"),
+		question("name", { label: "Name" }),
+		question("age", { label: "Age", type: "number" }),
+		question("city", { label: "City" }),
 		question("old", { hidden: true }),
 	);
-	const { text, idsByRef } = describeForm(current);
-	const sent = JSON.parse(text);
-	expect(sent.fields.map((f: { section: string }) => f.section)).toEqual([
-		"One",
-		"Two",
-	]);
-	expect(text).not.toContain("old");
+	const edit = (change: Parameters<typeof aiEdit>[1]) =>
+		(aiEdit(current, change).fields as Field[]).map(({ id, label }) => [
+			label,
+			["name", "age", "city"].includes(id) ? id : "new",
+		]);
 
-	const next = normalizeFormDef(
-		{
-			title: "Form",
-			fields: [
-				{ ...sent.fields[0], label: "Renamed" },
-				{ ...sent.fields[0], label: "Copy" },
-				{ ref: "q99", label: "Invented ref" },
-			],
-		},
-		idsByRef,
-	);
-	const saved = applyAiEdit(current, next, true);
-	expect(saved.summary).toEqual({ added: 2, changed: 1, removed: 1 });
-	const questions = saved.form.fields.filter(
-		(item): item is Field => item.type !== "section",
-	);
-	expect(questions[0]).toMatchObject({ id: "a", label: "Renamed" });
+	// Reordered, with the refs numbered anew.
 	expect(
-		questions
-			.filter((q) => q.hidden)
-			.map((q) => q.id)
-			.sort(),
-	).toEqual(["b", "old"]);
-	expect(applyAiEdit(current, next, false).form.fields).toHaveLength(
-		next.fields.length,
+		edit(([name, age, city]) => [
+			{ ...age, ref: "q1" },
+			{ ...city, ref: "q2" },
+			{ ...name, ref: "q3" },
+		]),
+	).toEqual([
+		["Age", "age"],
+		["City", "city"],
+		["Name", "name"],
+	]);
+	// A rename keeps its question. A copy, an invented ref, and a field that
+	// turned into something else do not get anyone's answers.
+	expect(
+		edit(([name, age]) => [
+			{ ...name, label: "Full name" },
+			{ ...name, label: "Copy" },
+			{ ref: "q99", label: "Invented" },
+			{ ...age, label: "Phone", type: "short_text" },
+		]),
+	).toEqual([
+		["Full name", "name"],
+		["Copy", "new"],
+		["Invented", "new"],
+		["Phone", "new"],
+	]);
+	expect(describeForm(current).text).not.toContain("Label old");
+});
+
+test("a removed question stays in storage, worded as it was", () => {
+	const stored = [
+		question("a", { label: "Allergies" }),
+		question("b"),
+		question("old", { hidden: true }),
+	];
+	expect(keepRemoved(stored, [question("b", { label: "New" })])).toEqual([
+		question("b", { label: "New" }),
+		question("a", { label: "Allergies", hidden: true }),
+		question("old", { hidden: true }),
+	]);
+});
+
+test("a reworded question loses its saved answer and is shown again", async () => {
+	const before = [
+		question("a", { label: "Agree to be contacted?" }),
+		heading("s"),
+		question("b"),
+	];
+	const asked = Object.fromEntries(
+		before
+			.filter((item): item is Field => item.type !== "section")
+			.map((q) => [q.id, questionWording(q)]),
 	);
+	const stored = { answers: { a: "Yes", b: "Hi" }, step: 1, asked };
+	expect(restoreDraft(before, stored)).toEqual({
+		answers: { a: "Yes", b: "Hi" },
+		step: 1,
+	});
+
+	const after = [
+		question("a", { label: "Agree to be charged?" }),
+		...before.slice(1),
+	];
+	expect(restoreDraft(after, stored)).toEqual({
+		answers: { b: "Hi" },
+		step: 0,
+	});
+	expect(await formRevision(after)).not.toBe(await formRevision(before));
+	expect(await formRevision([...before].reverse())).toBe(
+		await formRevision(before),
+	);
+	for (const nothing of [null, {}, { answers: 1, step: "x", asked: [] }]) {
+		expect(restoreDraft(before, nothing)).toEqual({ answers: {}, step: 0 });
+	}
 });
 
 test("both languages have the same texts", () => {

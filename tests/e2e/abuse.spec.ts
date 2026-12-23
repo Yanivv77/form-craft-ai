@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { publish } from "./publish";
 
 // Serial: these share the per-day usage counters, so they must not run in parallel.
 test.describe.configure({ mode: "serial" });
@@ -120,7 +121,7 @@ test.describe("AI uses of an account", () => {
 		await page.getByLabel("Change the form with AI").fill("ask about food");
 		await page.getByTestId("ai-edit-apply").click();
 		await expect(page.getByTestId("ai-edit-summary")).toHaveText(
-			"Done. Questions added: 1, changed: 1, removed: 1.",
+			/^Done\. Questions added: 1, changed: 1, removed: 1\.\s*$/,
 		);
 		await expect(questions.first()).toHaveValue("Full legal name");
 		await expect(questions.last()).toHaveValue("What can't you eat?");
@@ -145,6 +146,9 @@ test.describe("AI uses of an account", () => {
 		const refused = await generate(page, { prompt: `one more for ${email}` });
 		expect(refused.status()).toBe(429);
 		expect(await refused.json()).toEqual({ error: "user_limit" });
+		// Not even an idea that is already in the cache.
+		const known = await generate(page, { prompt: `form 1 for ${email}` });
+		expect(known.status()).toBe(429);
 
 		await page.goto("/en");
 		await expect(usesLeft(page)).toContainText("You've used all 10");
@@ -174,6 +178,43 @@ test.describe("AI uses of an account", () => {
 	});
 });
 
+test("an AI change to a saved form keeps the answers in place", async ({
+	page,
+}) => {
+	await resetGlobal(page);
+	const { owner, share } = await publish(page, {
+		title: "Saved form",
+		description: "",
+		fields: ["Name", "Age", "Last one"].map((label, i) => ({
+			id: `q${i}`,
+			label,
+			type: "short_text",
+			required: false,
+		})),
+	});
+	const id = share.split("/").pop();
+	const sent = await page.request.post(`/api/forms/${id}/responses`, {
+		data: { answers: { q0: "Sam", q1: "30", q2: "Gone" } },
+	});
+	expect(sent.status()).toBe(201);
+
+	// The stand-in renames the first question, drops the last, and adds one.
+	await page.unroute("**/api/generate");
+	await page.goto(`${owner}/edit`);
+	await page.getByLabel("Change the form with AI").fill("ask about food");
+	await page.getByTestId("ai-edit-apply").click();
+	await expect(page.getByTestId("ai-edit-summary")).toBeVisible();
+	await page.getByTestId("to-preview").click();
+	await page.getByTestId("save-form").click();
+	await expect(page).toHaveURL(owner);
+	const csv = await (await page.request.get(`/api/forms/${id}/export`)).text();
+	const [head, row] = csv.replace("\uFEFF", "").split("\r\n");
+	expect(head).toBe(
+		"Submitted (UTC),Full legal name,Age,What can't you eat?,Last one (removed)",
+	);
+	expect(row).toMatch(/,Sam,30,,Gone$/);
+});
+
 test("one address cannot flood a form with submissions", async ({ page }) => {
 	const id = crypto.randomUUID();
 	const replies = await Promise.all(
@@ -186,4 +227,10 @@ test("one address cannot flood a form with submissions", async ({ page }) => {
 	);
 	const statuses = new Set(replies.map((res) => res.status()));
 	expect([...statuses].sort()).toEqual([404, 429]);
+	// Other forms are not affected.
+	const other = await page.request.post(
+		`/api/forms/${crypto.randomUUID()}/responses`,
+		{ data: { answers: {} } },
+	);
+	expect(other.status()).toBe(404);
 });

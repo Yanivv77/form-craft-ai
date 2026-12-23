@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import { MAX_AI_USES, MAX_PROMPT_LENGTH } from "@/lib/ai/limits";
 import { authClient, useSession } from "@/lib/auth/client";
-import { type AiEditSummary, applyAiEdit } from "@/lib/builder/ai-edit";
+import { type AiEditSummary, summarizeEdit } from "@/lib/builder/ai-edit";
 import {
 	clearDraft,
 	loadDraft,
@@ -34,7 +34,7 @@ import {
 } from "@/lib/builder/draft";
 import { saveForm, updateForm } from "@/lib/forms/actions";
 import type { FormProblem } from "@/lib/forms/check";
-import { isQuestion, visibleItems, visibleQuestions } from "@/lib/forms/items";
+import { isQuestion, visibleQuestions } from "@/lib/forms/items";
 import { MAX_ITEMS, MAX_QUESTIONS } from "@/lib/forms/schema";
 import {
 	CHOICE_TYPES,
@@ -113,7 +113,7 @@ export function Builder({
 				setContentLocale(draft.locale);
 				// A draft with real questions resumes on the editor, not the blank
 				// create card.
-				if (visibleItems(draft.form.fields).length > 0) setStep("edit");
+				if (draft.form.fields.length > 0) setStep("edit");
 			}
 			return;
 		}
@@ -189,25 +189,16 @@ export function Builder({
 		document.getElementById(labelInputId(item.id))?.focus();
 	}
 
+	// Saving keeps the removed questions of a saved form, for its responses.
 	const removeItem = (id: string) =>
-		editItems((items) =>
-			// Questions of a saved form stay, hidden, because responses refer to them.
-			items.flatMap((item) => {
-				if (item.id !== id) return [item];
-				return isEditing && isQuestion(item) ? [{ ...item, hidden: true }] : [];
-			}),
-		);
+		editItems((items) => items.filter((item) => item.id !== id));
 
 	const moveItem = (id: string, dir: -1 | 1) =>
 		editItems((items) => {
-			const visible = visibleItems(items);
-			const from = visible.findIndex((item) => item.id === id);
-			const other = visible[from + dir];
+			const from = items.findIndex((item) => item.id === id);
+			const other = items[from + dir];
 			if (from < 0 || !other) return items;
-			const item = visible[from];
-			return items.map((it) =>
-				it === item ? other : it === other ? item : it,
-			);
+			return items.with(from, other).with(from + dir, items[from]);
 		});
 
 	/** One call to the AI: a new form, or with `current` a change to that form. */
@@ -247,15 +238,14 @@ export function Builder({
 
 	async function onAiEdit(change: string): Promise<boolean> {
 		if (generating) return false;
-		const next = await askAi(change, {
-			...form,
-			fields: visibleItems(form.fields),
-		});
+		const next = await askAi(change, form);
 		if (!next) return false;
-		const { form: changed, summary } = applyAiEdit(form, next, isEditing);
-		setForm(changed);
-		setSaveProblem(undefined);
-		setUndo({ form, locale: contentLocale, summary });
+		edit(() => next);
+		setUndo({
+			form,
+			locale: contentLocale,
+			summary: summarizeEdit(form, next),
+		});
 		return true;
 	}
 
@@ -265,21 +255,16 @@ export function Builder({
 		edit(() => undo.form);
 	}
 
-	async function onSave() {
-		if (saving) return;
-		setSaving(true);
-		setSaveProblem(undefined);
+	/** Saves and leaves the page. Returns what went wrong, if anything did. */
+	async function save(): Promise<SaveProblem | undefined> {
 		try {
-			if (isEditing && formId) {
+			if (formId) {
 				const res = await updateForm({
 					id: formId,
 					form,
 					locale: contentLocale,
 				});
-				if ("error" in res) {
-					setSaveProblem(res.error);
-					return;
-				}
+				if ("error" in res) return res.error;
 				router.push(`/forms/${formId}`);
 				return;
 			}
@@ -287,32 +272,40 @@ export function Builder({
 			const session = await authClient.getSession();
 			if (session.data) {
 				const res = await saveForm({ form, locale: contentLocale });
-				if ("error" in res) {
-					setSaveProblem(res.error);
-					return;
-				}
+				if ("error" in res) return res.error;
 				clearDraft();
 				router.push(`/forms/${res.id}`);
 				return;
 			}
 
-			// Anonymous: stash the draft, sign in, then auto-complete on return.
+			// Anonymous: stash the draft, sign in, then auto-complete on return. The
+			// button works again, because the browser's back button may return here.
+			setSaving(false);
 			stashPendingSave({ form, locale: contentLocale });
-			await authClient.signIn.social({
+			const { error } = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: `/${locale}?save=1`,
 			});
+			return error ? "failed" : undefined;
 		} catch {
-			setSaveProblem("failed");
-		} finally {
-			setSaving(false);
+			return "failed";
 		}
 	}
 
-	const items = visibleItems(form.fields);
+	async function onSave() {
+		if (saving) return;
+		setSaving(true);
+		const problem = await save();
+		setSaveProblem(problem);
+		// After a save the button stays off until the next page opens. A second
+		// click would save the form twice.
+		if (problem) setSaving(false);
+	}
+
+	const items = form.fields;
 	const questionCount = visibleQuestions(form.fields).length;
 	const canPreview = questionCount > 0;
-	const hasRoom = form.fields.length < MAX_ITEMS;
+	const hasRoom = items.length < MAX_ITEMS;
 	const isFull = !hasRoom || questionCount >= MAX_QUESTIONS;
 	const aiUsedUp = usesLeft === 0;
 	const signedIn = Boolean(session);

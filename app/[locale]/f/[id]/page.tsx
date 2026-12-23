@@ -10,6 +10,7 @@ import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
 import { visibleItems } from "@/lib/forms/items";
 import { getPublicForm } from "@/lib/forms/queries";
+import { formRevision } from "@/lib/forms/revision";
 
 // Reads per-request DB via getEnv(); must not be statically prerendered.
 export const dynamic = "force-dynamic";
@@ -41,13 +42,14 @@ export default async function PublicFormPage({ params }: Props) {
 	const messages = await loadMessages(form.locale);
 
 	return (
-		<main className="px-4" dir={dir}>
+		<main className="px-4" dir={dir} lang={form.locale}>
 			<NextIntlClientProvider locale={form.locale} messages={messages}>
 				<PublicForm
 					formId={form.id}
 					title={form.title}
 					description={form.description}
 					fields={visibleItems(form.fields)}
+					revision={await formRevision(form.fields)}
 				/>
 			</NextIntlClientProvider>
 		</main>

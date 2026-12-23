@@ -1,4 +1,4 @@
-import { askedQuestions, isQuestion } from "@/lib/forms/items";
+import { askedQuestions } from "@/lib/forms/items";
 import type { Field, FormItem } from "@/lib/forms/types";
 
 export const MAX_ANSWER_LENGTH = 5000;
@@ -20,7 +20,7 @@ export interface ValidationResult {
 	ok: boolean;
 	/** Keyed by field id. */
 	errors: Record<string, AnswerProblem>;
-	/** The submission answers a question this form does not have. */
+	/** The submission answers a question this form does not ask, or no longer does. */
 	outdated: boolean;
 	/** Cleaned answers, keyed by field id, ready to persist. */
 	answers: Answers;
@@ -61,28 +61,30 @@ function readValue(
 	if (typeof value !== "string" && typeof value !== "number") {
 		return { problem: "invalid" };
 	}
+	// Options are compared as they are stored, also those saved with spaces.
+	if (field.type === "select" || field.type === "radio") {
+		return options.includes(String(value))
+			? { answer: String(value) }
+			: { problem: "option" };
+	}
 	const answer = String(value).trim();
 	if (answer.length > MAX_ANSWER_LENGTH) return { problem: "too_long" };
 
-	const fits = {
-		short_text: () => true,
-		long_text: () => true,
-		email: () => EMAIL_RE.test(answer),
-		url: () => isUrl(answer),
-		number: () => Number.isFinite(Number(answer)),
-		date: () => DATE_RE.test(answer) && !Number.isNaN(Date.parse(answer)),
-		select: () => options.includes(answer),
-		radio: () => options.includes(answer),
-	}[field.type]();
-	if (fits) return { answer };
 	switch (field.type) {
 		case "email":
+			return EMAIL_RE.test(answer) ? { answer } : { problem: "email" };
 		case "url":
+			return isUrl(answer) ? { answer } : { problem: "url" };
 		case "number":
+			return Number.isFinite(Number(answer))
+				? { answer }
+				: { problem: "number" };
 		case "date":
-			return { problem: field.type };
+			return DATE_RE.test(answer) && !Number.isNaN(Date.parse(answer))
+				? { answer }
+				: { problem: "date" };
 		default:
-			return { problem: "option" };
+			return { answer };
 	}
 }
 
@@ -109,16 +111,18 @@ export function checkAnswers(
 /**
  * Validate a raw submission against a form's fields: required, per-type
  * (email/url/number/date), option membership, array-vs-scalar shape, and
- * rejection of unknown field ids. Answers are keyed by field id. Answers to
- * questions the owner removed in the meantime are dropped without an error.
+ * rejection of answers to anything the form does not ask. Answers are keyed by
+ * field id.
  */
 export function validateSubmission(
 	items: FormItem[],
 	raw: Record<string, unknown>,
 ): ValidationResult {
-	const knownIds = new Set(items.filter(isQuestion).map((f) => f.id));
-	const outdated = Object.keys(raw).some((key) => !knownIds.has(key));
-	const { errors, answers } = checkAnswers(askedQuestions(items), raw);
+	const asked = askedQuestions(items);
+	const askedIds = new Set(asked.map((f) => f.id));
+	const outdated =
+		asked.length === 0 || Object.keys(raw).some((id) => !askedIds.has(id));
+	const { errors, answers } = checkAnswers(asked, raw);
 	return {
 		ok: !outdated && Object.keys(errors).length === 0,
 		errors,

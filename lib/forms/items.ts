@@ -15,6 +15,22 @@ export const visibleQuestions = (items: FormItem[]): Field[] =>
 export const askedQuestions = (items: FormItem[]): Field[] =>
 	visibleQuestions(items).filter((field) => !asksForPassword(field));
 
+/**
+ * What to store when a saved form changes. A question that is gone from the new
+ * list stays, hidden and worded as it was, because responses refer to it.
+ */
+export function keepRemoved(stored: FormItem[], next: FormItem[]): FormItem[] {
+	const visible = visibleItems(next);
+	const kept = new Set(visible.map(({ id }) => id));
+	return [
+		...visible,
+		...stored
+			.filter(isQuestion)
+			.filter(({ id }) => !kept.has(id))
+			.map((question) => ({ ...question, hidden: true })),
+	];
+}
+
 export interface Part {
 	id: string;
 	/** Empty for questions that come before the first heading. */

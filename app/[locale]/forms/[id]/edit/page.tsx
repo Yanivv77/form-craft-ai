@@ -5,6 +5,7 @@ import { aiUsesLeft } from "@/lib/ai/guards";
 import { getOptionalUser } from "@/lib/auth/server";
 import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
+import { visibleItems } from "@/lib/forms/items";
 import { getOwnedForm } from "@/lib/forms/queries";
 
 // Reads per-request auth + DB; must not be statically prerendered.
@@ -37,7 +38,7 @@ export default async function EditFormPage({
 				initialForm={{
 					title: form.title,
 					description: form.description,
-					fields: form.fields,
+					fields: visibleItems(form.fields),
 				}}
 				initialLocale={form.locale}
 			/>

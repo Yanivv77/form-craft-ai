@@ -1,4 +1,8 @@
-import { detectLocale, normalizeFormDef } from "@/lib/ai/normalize";
+import {
+	detectLocale,
+	normalizeEdit,
+	normalizeFormDef,
+} from "@/lib/ai/normalize";
 import {
 	EDIT_SYSTEM_PROMPT,
 	GEMINI_EDIT_SCHEMA,
@@ -7,7 +11,7 @@ import {
 } from "@/lib/ai/prompt";
 import { visibleItems } from "@/lib/forms/items";
 import { formDefSchema } from "@/lib/forms/schema";
-import type { FormDef } from "@/lib/forms/types";
+import type { Field, FormDef } from "@/lib/forms/types";
 
 export type GenerateResult =
 	| { ok: true; form: FormDef; locale: string }
@@ -115,11 +119,11 @@ async function askGemini(
 
 function toResult(
 	parsed: unknown,
-	idsByRef?: ReadonlyMap<string, string>,
+	normalize: (parsed: unknown) => FormDef,
 	fallbackLocale?: string,
 ): GenerateResult {
 	if (parsed === null) return { ok: false, error: "unavailable" };
-	const result = formDefSchema.safeParse(normalizeFormDef(parsed, idsByRef));
+	const result = formDefSchema.safeParse(normalize(parsed));
 	if (!result.success || result.data.fields.length === 0) {
 		return { ok: false, error: "no_form" };
 	}
@@ -141,15 +145,16 @@ export async function generateForm(
 			text: prompt,
 			schema: GEMINI_RESPONSE_SCHEMA,
 		}),
+		normalizeFormDef,
 	);
 }
 
 /** What the model sees of a form: no ids, and the section named on every field. */
 export function describeForm(form: FormDef): {
 	text: string;
-	idsByRef: Map<string, string>;
+	byRef: Map<string, Field>;
 } {
-	const idsByRef = new Map<string, string>();
+	const byRef = new Map<string, Field>();
 	const fields: Record<string, unknown>[] = [];
 	let section: string | undefined;
 	for (const item of visibleItems(form.fields)) {
@@ -157,13 +162,13 @@ export function describeForm(form: FormDef): {
 			section = item.label;
 			continue;
 		}
-		const { id, hidden: _hidden, ...question } = item;
-		const ref = `q${idsByRef.size + 1}`;
-		idsByRef.set(ref, id);
+		const { id: _id, hidden: _hidden, ...question } = item;
+		const ref = `q${byRef.size + 1}`;
+		byRef.set(ref, item);
 		fields.push({ ref, section, ...question });
 	}
 	const { title, description } = form;
-	return { text: JSON.stringify({ title, description, fields }), idsByRef };
+	return { text: JSON.stringify({ title, description, fields }), byRef };
 }
 
 /** Applies a change described in words. Kept questions keep their ids. */
@@ -173,14 +178,14 @@ export async function editForm(
 	form: FormDef,
 	locale: string,
 ): Promise<GenerateResult> {
-	const { text, idsByRef } = describeForm(form);
+	const { text, byRef } = describeForm(form);
 	return toResult(
 		await askGemini(env, {
 			system: EDIT_SYSTEM_PROMPT,
 			text: `Form definition:\n${text}\n\nChange to make:\n${change}`,
 			schema: GEMINI_EDIT_SCHEMA,
 		}),
-		idsByRef,
+		(parsed) => normalizeEdit(parsed, form, byRef),
 		locale,
 	);
 }

@@ -8,11 +8,14 @@ export const problemId = (fieldId: string) => `problem-${fieldId}`;
 export function Question({
 	field,
 	label = field.label,
+	requiredText,
 	problem,
 	children,
 }: {
 	field: Field;
 	label?: string;
+	/** Says what the star means to someone who cannot see it. */
+	requiredText: string;
 	problem?: string;
 	children: ReactNode;
 }) {
@@ -22,9 +25,12 @@ export function Question({
 		<>
 			{label}
 			{field.required ? (
-				<span aria-hidden className="ms-1 text-destructive">
-					*
-				</span>
+				<>
+					<span aria-hidden className="ms-1 text-destructive">
+						*
+					</span>
+					<span className="sr-only"> {requiredText}</span>
+				</>
 			) : null}
 		</>
 	);

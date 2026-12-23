@@ -1,5 +1,10 @@
-import { askedQuestions } from "@/lib/forms/items";
-import { type FormItem, MULTI_VALUE_TYPES } from "@/lib/forms/types";
+import { askedQuestions, toParts } from "@/lib/forms/items";
+import { questionWording } from "@/lib/forms/revision";
+import {
+	type Field,
+	type FormItem,
+	MULTI_VALUE_TYPES,
+} from "@/lib/forms/types";
 import type { Answers } from "@/lib/forms/validate";
 
 export interface AnswerDraft {
@@ -14,7 +19,7 @@ export interface AnswerDraft {
  */
 const key = (formId: string) => `formcraft.answers.v1.${formId}`;
 
-/** Keeps what still fits, because the owner may have changed the form since. */
+/** Keeps the answers that these questions can have. */
 export function fitAnswers(items: FormItem[], stored: unknown): Answers {
 	const answers = new Map(
 		Object.entries(stored && typeof stored === "object" ? stored : {}),
@@ -36,23 +41,52 @@ export function fitAnswers(items: FormItem[], stored: unknown): Answers {
 	);
 }
 
+const wordings = (items: FormItem[]) =>
+	Object.fromEntries(
+		askedQuestions(items).map((field) => [field.id, questionWording(field)]),
+	);
+
+/**
+ * The part to open and the answers to fill in. An answer to a question that was
+ * reworded since is dropped, and the form opens no later than that question.
+ */
+export function restoreDraft(items: FormItem[], stored: unknown): AnswerDraft {
+	const { answers, step, asked } = (stored ?? {}) as Record<string, unknown>;
+	const before = new Map(Object.entries(asked ?? {}));
+	const isSame = (field: Field) =>
+		before.get(field.id) === questionWording(field);
+
+	const same = askedQuestions(items).filter(isSame);
+	const parts = toParts(items);
+	const changed = parts.findIndex(({ questions }) => !questions.every(isSame));
+	const last = changed < 0 ? parts.length - 1 : changed;
+	return {
+		answers: fitAnswers(same, answers),
+		step: Number.isInteger(step)
+			? Math.max(0, Math.min(step as number, last))
+			: 0,
+	};
+}
+
 export function readAnswerDraft(formId: string, items: FormItem[]) {
 	try {
-		const { answers, step } = JSON.parse(
-			window.sessionStorage.getItem(key(formId)) ?? "{}",
-		);
-		return {
-			answers: fitAnswers(items, answers),
-			step: Number.isInteger(step) ? Math.max(0, step) : 0,
-		};
+		const stored = window.sessionStorage.getItem(key(formId));
+		return restoreDraft(items, JSON.parse(stored ?? "null"));
 	} catch {
 		return { answers: {}, step: 0 };
 	}
 }
 
-export function writeAnswerDraft(formId: string, draft: AnswerDraft) {
+export function writeAnswerDraft(
+	formId: string,
+	items: FormItem[],
+	draft: AnswerDraft,
+) {
 	try {
-		window.sessionStorage.setItem(key(formId), JSON.stringify(draft));
+		window.sessionStorage.setItem(
+			key(formId),
+			JSON.stringify({ ...draft, asked: wordings(items) }),
+		);
 	} catch {
 		// Blocked or full: the form still works.
 	}

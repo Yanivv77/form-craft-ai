@@ -43,11 +43,14 @@ export function PublicForm({
 	title,
 	description,
 	fields,
+	revision,
 }: {
 	formId: string;
 	title: string;
 	description: string;
 	fields: FormItem[];
+	/** See formRevision. */
+	revision: string;
 }) {
 	const t = useTranslations("PublicForm");
 	const parts = toParts(fields);
@@ -70,13 +73,15 @@ export function PublicForm({
 		const draft = readAnswerDraft(formId, fields);
 		const typed = form.current ? typedAnswers(form.current, fields) : {};
 		setAnswers({ ...draft.answers, ...typed });
-		setStep(Math.min(draft.step, Math.max(0, parts.length - 1)));
+		setStep(draft.step);
 		setRestored(true);
 	}, []);
 
 	useEffect(() => {
-		if (restored && !done) writeAnswerDraft(formId, { answers, step });
-	}, [restored, done, formId, answers, step]);
+		if (restored && !done) {
+			writeAnswerDraft(formId, fields, { answers, step });
+		}
+	}, [restored, done, formId, fields, answers, step]);
 
 	function setAnswer(id: string, value: string | string[]) {
 		setAnswers((prev) => ({ ...prev, [id]: value }));
@@ -121,7 +126,7 @@ export function PublicForm({
 
 	async function onSubmit(e: React.FormEvent) {
 		e.preventDefault();
-		if (submitting) return;
+		if (submitting || !restored) return;
 		setFailure(undefined);
 
 		const { errors } = checkAnswers(
@@ -136,9 +141,11 @@ export function PublicForm({
 			const res = await fetch(`/api/forms/${formId}/responses`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ answers }),
+				body: JSON.stringify({ answers, revision }),
 			});
 			const reply = (await res.json()) as SubmitReply;
+			// The controls are off while sending, and the cursor may go to one next.
+			setSubmitting(false);
 			if ("ok" in reply) {
 				setDone(true);
 				clearAnswerDraft(formId);
@@ -151,9 +158,8 @@ export function PublicForm({
 				setFailure(reply.error === "outdated" ? "outdated" : "error");
 			}
 		} catch {
-			setFailure("error");
-		} finally {
 			setSubmitting(false);
+			setFailure("error");
 		}
 	}
 
@@ -180,6 +186,9 @@ export function PublicForm({
 			ref={form}
 			onSubmit={onSubmit}
 			noValidate
+			// Until the page is ready the browser itself would send the form, and by
+			// default it puts the answers in the address.
+			method="post"
 			className="animate-rise mx-auto my-12 max-w-xl scroll-mt-20 rounded-lg border border-border bg-card p-6 sm:p-9"
 		>
 			<h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -229,11 +238,13 @@ export function PublicForm({
 						<Question
 							key={field.id}
 							field={field}
+							requiredText={t("required")}
 							problem={problem && t(`problems.${problem}`)}
 						>
 							<FieldControl
 								field={field}
 								value={answers[field.id]}
+								disabled={submitting}
 								describedBy={problem && problemId(field.id)}
 								onValue={(v) => setAnswer(field.id, v)}
 								onToggle={(opt, checked) =>
@@ -270,7 +281,7 @@ export function PublicForm({
 				<Button
 					type="submit"
 					size="lg"
-					disabled={submitting || !part}
+					disabled={submitting || !restored || !part}
 					className="h-11 flex-1 gap-2 px-6 text-[0.95rem] sm:flex-none"
 				>
 					{submitting ? <Loader2 className="size-4 animate-spin" /> : null}
