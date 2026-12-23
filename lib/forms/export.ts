@@ -1,4 +1,4 @@
-import { isQuestion } from "@/lib/forms/items";
+import { isQuestion, visibleQuestions } from "@/lib/forms/items";
 import type { FormItem } from "@/lib/forms/types";
 import type { Answers } from "@/lib/forms/validate";
 
@@ -20,6 +20,7 @@ export type RemovedLabel = (label: string) => string;
  * fields and any field ids that appear in stored answers. This keeps answers to
  * removed (hidden) or hard-deleted fields visible instead of silently dropping
  * them. Order: visible fields, then removed fields that have data, then orphans.
+ * Questions with the same text get the title of their section in front.
  */
 export function buildColumns(
 	items: FormItem[],
@@ -30,10 +31,21 @@ export function buildColumns(
 	const questions = items.filter(isQuestion);
 	const known = new Set(questions.map(({ id }) => id));
 
+	const visible = visibleQuestions(items);
+	const sectionOf = new Map<string, string>();
+	let section = "";
+	for (const item of items) {
+		if (isQuestion(item)) sectionOf.set(item.id, section);
+		else section = item.label;
+	}
+	const isRepeated = (label: string) =>
+		visible.filter((other) => other.label === label).length > 1;
+
 	return [
-		...questions
-			.filter(({ hidden }) => !hidden)
-			.map(({ id, label }) => ({ id, label: label || id })),
+		...visible.map(({ id, label }) => {
+			const title = isRepeated(label) && sectionOf.get(id);
+			return { id, label: title ? `${title}: ${label}` : label };
+		}),
 		...questions
 			.filter(({ id, hidden }) => hidden && answeredIds.has(id))
 			.map(({ id, label }) => ({ id, label: removedLabel(label || id) })),

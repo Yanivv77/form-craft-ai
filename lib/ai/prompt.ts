@@ -23,7 +23,7 @@ export const EDIT_SYSTEM_PROMPT = `You are a form-design assistant. You get a JS
 
 Rules:
 - Leave everything the change does not mention exactly as it is, in the same order.
-- Keep the "ref" of every field you keep, because saved answers refer to it. Leave "ref" out of new fields, and out of a field that now asks for something else.
+- Keep the "ref" of every field you keep, because saved answers refer to it. Leave "ref" out of new fields.
 - Write new text in the language of the form, unless the change asks for another one.
 - Set "locale" to the BCP-47 code of the language the form ends up in (e.g. "en", "he", "es", "fr").
 ${FIELD_RULES}`;

@@ -121,7 +121,7 @@ test.describe("AI uses of an account", () => {
 		await page.getByLabel("Change the form with AI").fill("ask about food");
 		await page.getByTestId("ai-edit-apply").click();
 		await expect(page.getByTestId("ai-edit-summary")).toHaveText(
-			/^Done\. Questions added: 1, changed: 1, removed: 1\.\s*$/,
+			/^Done\. Questions added: 2, changed: 1, removed: 2\.\s*$/,
 		);
 		await expect(questions.first()).toHaveValue("Full legal name");
 		await expect(questions.last()).toHaveValue("What can't you eat?");
@@ -198,7 +198,8 @@ test("an AI change to a saved form keeps the answers in place", async ({
 	});
 	expect(sent.status()).toBe(201);
 
-	// The stand-in renames the first question, drops the last, and adds one.
+	// The stand-in renames the first question, drops the last, and adds one. A
+	// renamed question may be another one, so the old answers stay where they were.
 	await page.unroute("**/api/generate");
 	await page.goto(`${owner}/edit`);
 	await page.getByLabel("Change the form with AI").fill("ask about food");
@@ -210,9 +211,9 @@ test("an AI change to a saved form keeps the answers in place", async ({
 	const csv = await (await page.request.get(`/api/forms/${id}/export`)).text();
 	const [head, row] = csv.replace("\uFEFF", "").split("\r\n");
 	expect(head).toBe(
-		"Submitted (UTC),Full legal name,Age,What can't you eat?,Last one (removed)",
+		"Submitted (UTC),Full legal name,Age,What can't you eat?,Name (removed),Last one (removed)",
 	);
-	expect(row).toMatch(/,Sam,30,,Gone$/);
+	expect(row).toMatch(/,,30,,Sam,Gone$/);
 });
 
 test("one address cannot flood a form with submissions", async ({ page }) => {

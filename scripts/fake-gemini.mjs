@@ -1,8 +1,8 @@
 // Stands in for Gemini in the e2e run, so tests cover the real route, limits,
 // and clean-up without a key or a bill. What it answers depends on the prompt:
 //   - "[fail]" in the prompt        → HTTP 500
-//   - a form and a change to it     → renames the first field, drops the last,
-//                                     adds one
+//   - a form and a change to it     → renames the first field, makes the second
+//                                     required, drops the last, and adds one
 //   - anything else                 → nine questions in three sections, plus one
 //                                     that asks for a password
 import { createServer } from "node:http";
@@ -30,6 +30,7 @@ function edited(text) {
 	);
 	const fields = form.fields.slice(0, -1);
 	fields[0] = { ...fields[0], label: "Full legal name" };
+	fields[1] = { ...fields[1], required: true };
 	fields.push({
 		section: fields.at(-1).section,
 		label: "What can't you eat?",

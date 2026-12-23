@@ -1,19 +1,30 @@
-import { askedQuestions } from "@/lib/forms/items";
-import type { Field, FormItem } from "@/lib/forms/types";
+import { toParts } from "@/lib/forms/items";
+import type { FormItem } from "@/lib/forms/types";
 
-/** What a respondent answers to. An answer counts only for this exact wording. */
-export const questionWording = ({ label, type, options }: Field) =>
-	JSON.stringify([label, type, options ?? []]);
+/**
+ * What a respondent answers to, by question id. An answer counts only for this
+ * exact wording. The section is part of it: "Name" under "Parent" is not "Name"
+ * under "Child".
+ */
+export const questionWordings = (items: FormItem[]): Map<string, string> =>
+	new Map(
+		toParts(items).flatMap(({ title, questions }) =>
+			questions.map(({ id, label, type, options }) => [
+				id,
+				JSON.stringify([title, label, type, options ?? []]),
+			]),
+		),
+	);
 
 /**
  * Stands for the questions as a respondent sees them. The public form sends it
  * back, so an answer is never stored under a question that was reworded after
- * the page was opened. Order, headings, and hints do not matter.
+ * the page was opened. Order and hints do not matter.
  */
 export async function formRevision(items: FormItem[]): Promise<string> {
-	const questions = askedQuestions(items)
-		.map((field) => [field.id, questionWording(field)])
-		.sort(([a], [b]) => (a < b ? -1 : 1));
+	const questions = [...questionWordings(items)].sort(([a], [b]) =>
+		a < b ? -1 : 1,
+	);
 	const digest = await crypto.subtle.digest(
 		"SHA-256",
 		new TextEncoder().encode(JSON.stringify(questions)),

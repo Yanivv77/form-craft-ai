@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getLocale } from "next-intl/server";
 import { requireUser } from "@/lib/auth/server";
@@ -13,7 +13,9 @@ import { normalizeStoredLocale } from "@/lib/forms/locale";
 import { getOwnedForm } from "@/lib/forms/queries";
 import { newFormId } from "@/lib/ids";
 
-export type SaveResult = { id: string } | { error: FormProblem | "not_found" };
+export type SaveResult =
+	| { id: string }
+	| { error: FormProblem | "not_found" | "conflict" };
 
 /** Persist a NEW form for the signed-in user. Returns the new id (client navigates). */
 export async function saveForm(input: {
@@ -41,6 +43,8 @@ export async function updateForm(input: {
 	id: string;
 	form: unknown;
 	locale: unknown;
+	/** The version the editor started from. Missing to overwrite whatever is there. */
+	version?: string;
 }): Promise<SaveResult> {
 	const user = await requireUser();
 	const checked = checkForm(input.form);
@@ -49,8 +53,11 @@ export async function updateForm(input: {
 	const db = getDb(getEnv());
 	const stored = await getOwnedForm(db, input.id, user.id);
 	if (!stored) return { error: "not_found" };
+	if (input.version && input.version !== stored.updatedAt.toISOString()) {
+		return { error: "conflict" };
+	}
 
-	await db
+	const updated = await db
 		.update(forms)
 		.set({
 			...checked.form,
@@ -58,8 +65,17 @@ export async function updateForm(input: {
 			locale: normalizeStoredLocale(input.locale),
 			updatedAt: new Date(),
 		})
-		.where(and(eq(forms.id, input.id), eq(forms.ownerId, user.id)));
-	return { id: input.id };
+		.where(
+			and(
+				eq(forms.id, input.id),
+				eq(forms.ownerId, user.id),
+				// Someone may have saved since the read above. Postgres keeps
+				// microseconds, a Date does not.
+				sql`date_trunc('milliseconds', ${forms.updatedAt}) = ${stored.updatedAt.toISOString()}::timestamptz`,
+			),
+		)
+		.returning({ id: forms.id });
+	return updated[0] ?? { error: "conflict" };
 }
 
 /** Delete an owned form (responses cascade) and return to the dashboard. */

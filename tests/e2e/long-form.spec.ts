@@ -224,3 +224,54 @@ test("before the page is ready, answers cannot end up in the address", async ({
 	expect(new URL(guest.url()).search).toBe("");
 	await expect(guest.locator("form")).toHaveAttribute("method", "post");
 });
+
+test("a second tab cannot silently undo the first", async ({ page }) => {
+	const { owner } = await publish(page, FORM);
+	const second = await page.context().newPage();
+	await second.goto(`${owner}/edit`);
+	await page.goto(`${owner}/edit`);
+	await page.getByLabel("Question label").first().fill("Full name");
+	await page.getByTestId("to-preview").click();
+	await page.getByTestId("save-form").click();
+	await expect(page).toHaveURL(owner);
+
+	await second.getByLabel("Form title").fill("New title");
+	await second.getByTestId("to-preview").click();
+	await second.getByTestId("save-form").click();
+	await expect(second.getByTestId("save-error")).toContainText("another tab");
+	await page.reload();
+	await expect(page.getByTestId("responses-table")).toHaveCount(0);
+	await expect(
+		page.getByRole("heading", { name: "Conference sign-up" }),
+	).toBeVisible();
+
+	await second.getByRole("button", { name: "Save mine anyway" }).click();
+	await expect(second).toHaveURL(owner);
+	await expect(
+		second.getByRole("heading", { name: "New title" }),
+	).toBeVisible();
+});
+
+test("a save that fails after signing in keeps the draft", async ({ page }) => {
+	await page.goto("/en");
+	await page.evaluate((form) => {
+		const draft = JSON.stringify({ form, locale: "en" });
+		window.localStorage.setItem("formcraft.pendingSave.v1", draft);
+	}, FORM);
+	const email = `fail-${crypto.randomUUID()}@example.com`;
+	await page.request.post("/api/test/seed-session", { data: { email } });
+	// Server actions are POSTs to the page itself, query included.
+	const home = /\/en(\?.*)?$/;
+	await page.route(home, (route) =>
+		route.request().method() === "POST" ? route.abort() : route.continue(),
+	);
+	await page.goto("/en?save=1");
+	await expect(page.getByTestId("save-error")).toBeVisible();
+	await page.reload();
+	await expect(page.getByLabel("Form title")).toHaveValue("Conference sign-up");
+
+	await page.unroute(home);
+	await page.getByTestId("to-preview").click();
+	await page.getByTestId("save-form").click();
+	await expect(page).toHaveURL(/\/en\/forms\/[a-z0-9]+$/);
+});

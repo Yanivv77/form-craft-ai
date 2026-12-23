@@ -49,7 +49,7 @@ import { newFieldId } from "@/lib/ids";
 const controlClass = "field-input px-3.5 py-2.5 text-sm";
 
 type Step = "create" | "edit" | "preview";
-type SaveProblem = FormProblem | "not_found" | "failed";
+type SaveProblem = FormProblem | "not_found" | "conflict" | "failed";
 type AiProblem = GenerateProblem | "network";
 
 function defaultField(): Field {
@@ -61,12 +61,15 @@ export function Builder({
 	initialForm,
 	initialLocale,
 	formId,
+	version,
 	aiUsesLeft,
 }: {
 	locale: string;
 	initialForm?: FormDef;
 	initialLocale?: string;
 	formId?: string;
+	/** Which version of a saved form this is, to notice changes from elsewhere. */
+	version?: string;
 	/** Null for guests, who have a daily limit instead. */
 	aiUsesLeft: number | null;
 }) {
@@ -118,29 +121,30 @@ export function Builder({
 			return;
 		}
 
+		// The draft goes back into the editor before anything can fail, so a save
+		// that does not work out loses nothing.
+		window.history.replaceState({}, "", window.location.pathname);
+		const draft = takePendingSave() ?? loadDraft();
+		if (!draft) return;
+		setForm(draft.form);
+		setContentLocale(draft.locale);
 		setStep("preview");
 		(async () => {
 			const session = await authClient.getSession();
-			const pending = takePendingSave();
-			if (session.data && pending) {
-				const res = await saveForm({
-					form: pending.form,
-					locale: pending.locale,
-				});
-				if ("id" in res) {
-					clearDraft();
-					router.push(`/forms/${res.id}`);
-					return;
-				}
+			if (!session.data) return;
+			setSaving(true);
+			const res = await saveForm(draft);
+			if ("error" in res) {
 				setSaveProblem(res.error);
+				setSaving(false);
+				return;
 			}
-			window.history.replaceState({}, "", window.location.pathname);
-			const draft = pending ?? loadDraft();
-			if (draft) {
-				setForm(draft.form);
-				setContentLocale(draft.locale);
-			}
-		})();
+			clearDraft();
+			router.push(`/forms/${res.id}`);
+		})().catch(() => {
+			setSaveProblem("failed");
+			setSaving(false);
+		});
 	}, [isEditing, router]);
 
 	// Mirror the home builder to localStorage on every change.
@@ -256,13 +260,14 @@ export function Builder({
 	}
 
 	/** Saves and leaves the page. Returns what went wrong, if anything did. */
-	async function save(): Promise<SaveProblem | undefined> {
+	async function save(overwrite: boolean): Promise<SaveProblem | undefined> {
 		try {
 			if (formId) {
 				const res = await updateForm({
 					id: formId,
 					form,
 					locale: contentLocale,
+					version: overwrite ? undefined : version,
 				});
 				if ("error" in res) return res.error;
 				router.push(`/forms/${formId}`);
@@ -292,10 +297,10 @@ export function Builder({
 		}
 	}
 
-	async function onSave() {
+	async function onSave(overwrite = false) {
 		if (saving) return;
 		setSaving(true);
-		const problem = await save();
+		const problem = await save(overwrite);
 		setSaveProblem(problem);
 		// After a save the button stays off until the next page opens. A second
 		// click would save the form twice.
@@ -624,6 +629,8 @@ export function Builder({
 								type="button"
 								variant="ghost"
 								onClick={() => goTo("edit")}
+								// An edit made now would not be in the form being saved.
+								disabled={saving}
 								className="gap-2"
 							>
 								<ArrowLeft className="size-4 rtl:rotate-180" />
@@ -631,7 +638,7 @@ export function Builder({
 							</Button>
 							<Button
 								type="button"
-								onClick={onSave}
+								onClick={() => onSave()}
 								disabled={saving}
 								className="h-11 gap-2 px-6 text-[0.95rem]"
 								data-testid="save-form"
@@ -659,6 +666,17 @@ export function Builder({
 							>
 								{tSave(saveProblem, { max: MAX_QUESTIONS })}
 							</p>
+						) : null}
+						{saveProblem === "conflict" ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="self-end"
+								disabled={saving}
+								onClick={() => onSave(true)}
+							>
+								{t("saveAnyway")}
+							</Button>
 						) : null}
 					</div>
 				</section>

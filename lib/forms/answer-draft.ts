@@ -1,5 +1,5 @@
 import { askedQuestions, toParts } from "@/lib/forms/items";
-import { questionWording } from "@/lib/forms/revision";
+import { questionWordings } from "@/lib/forms/revision";
 import {
 	type Field,
 	type FormItem,
@@ -41,11 +41,6 @@ export function fitAnswers(items: FormItem[], stored: unknown): Answers {
 	);
 }
 
-const wordings = (items: FormItem[]) =>
-	Object.fromEntries(
-		askedQuestions(items).map((field) => [field.id, questionWording(field)]),
-	);
-
 /**
  * The part to open and the answers to fill in. An answer to a question that was
  * reworded since is dropped, and the form opens no later than that question.
@@ -53,8 +48,8 @@ const wordings = (items: FormItem[]) =>
 export function restoreDraft(items: FormItem[], stored: unknown): AnswerDraft {
 	const { answers, step, asked } = (stored ?? {}) as Record<string, unknown>;
 	const before = new Map(Object.entries(asked ?? {}));
-	const isSame = (field: Field) =>
-		before.get(field.id) === questionWording(field);
+	const now = questionWordings(items);
+	const isSame = ({ id }: Field) => before.get(id) === now.get(id);
 
 	const same = askedQuestions(items).filter(isSame);
 	const parts = toParts(items);
@@ -85,7 +80,10 @@ export function writeAnswerDraft(
 	try {
 		window.sessionStorage.setItem(
 			key(formId),
-			JSON.stringify({ ...draft, asked: wordings(items) }),
+			JSON.stringify({
+				...draft,
+				asked: Object.fromEntries(questionWordings(items)),
+			}),
 		);
 	} catch {
 		// Blocked or full: the form still works.

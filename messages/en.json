@@ -64,7 +64,8 @@
 			"user_limit": "You've used all {max} of your AI uses. You can still build and edit forms by hand.",
 			"user_day": "You've reached today's AI limit. Please try again tomorrow.",
 			"network": "Couldn't reach the AI. Check your connection and try again."
-		}
+		},
+		"saveAnyway": "Save mine anyway"
 	},
 	"FieldEditor": {
 		"questionLabel": "Question label",
@@ -192,7 +193,8 @@
 		"too_many_questions": "A form can have up to {max} questions.",
 		"password_question": "Remove the question that asks for a password.",
 		"not_found": "This form no longer exists.",
-		"failed": "Couldn't save your form. Please try again."
+		"failed": "Couldn't save your form. Please try again.",
+		"conflict": "This form was changed somewhere else since you opened it, maybe in another tab. Saving now would replace those changes."
 	},
 	"DeleteForm": {
 		"delete": "Delete",

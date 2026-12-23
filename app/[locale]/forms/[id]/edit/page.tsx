@@ -34,6 +34,7 @@ export default async function EditFormPage({
 			<Builder
 				locale={locale}
 				formId={form.id}
+				version={form.updatedAt.toISOString()}
 				aiUsesLeft={usesLeft}
 				initialForm={{
 					title: form.title,

@@ -4,9 +4,10 @@ import { normalizeEdit, normalizeFormDef } from "@/lib/ai/normalize";
 import { summarizeEdit } from "@/lib/builder/ai-edit";
 import { fitAnswers, restoreDraft } from "@/lib/forms/answer-draft";
 import { checkForm } from "@/lib/forms/check";
+import { buildColumns } from "@/lib/forms/export";
 import { keepRemoved, toParts } from "@/lib/forms/items";
 import { asksForPassword } from "@/lib/forms/password";
-import { formRevision, questionWording } from "@/lib/forms/revision";
+import { formRevision, questionWordings } from "@/lib/forms/revision";
 import type { Field, FormDef, FormItem } from "@/lib/forms/types";
 import { validateSubmission } from "@/lib/forms/validate";
 import en from "@/messages/en.json";
@@ -85,6 +86,9 @@ test("only questions that ask for a password itself are refused", () => {
 		"What is your email password?",
 		"Enter password to continue",
 		"Choose a password for your account",
+		"Enter your password to sign up",
+		"Email and password",
+		"שם משתמש וסיסמה",
 		"סיסמה",
 		"הזינו סיסמה",
 		"סיסמת החשבון שלך",
@@ -96,6 +100,8 @@ test("only questions that ask for a password itself are refused", () => {
 	for (const label of [
 		"What makes a strong password?",
 		"What is a password?",
+		"What is your definition of a password?",
+		"סיסמת הבחירות",
 		"Do you use a password manager?",
 		"Password (how often do you change it?)",
 		"How often do you change your password?",
@@ -271,22 +277,41 @@ test("saved answers follow their question through an AI edit", () => {
 		["City", "city"],
 		["Name", "name"],
 	]);
-	// A rename keeps its question. A copy, an invented ref, and a field that
-	// turned into something else do not get anyone's answers.
+	// Reordered and renamed at once, a copy, and an invented ref. Nothing proves
+	// which question these are, so none of them gets anyone's answers.
 	expect(
 		edit(([name, age]) => [
-			{ ...name, label: "Full name" },
-			{ ...name, label: "Copy" },
+			{ ...age, ref: "q1", label: "Years" },
+			{ ...name, ref: "q2", label: "Full name" },
+			name,
+			{ ...name },
 			{ ref: "q99", label: "Invented" },
-			{ ...age, label: "Phone", type: "short_text" },
 		]),
 	).toEqual([
-		["Full name", "name"],
-		["Copy", "new"],
+		["Years", "new"],
+		["Full name", "new"],
+		["Name", "name"],
+		["Name", "new"],
 		["Invented", "new"],
-		["Phone", "new"],
 	]);
 	expect(describeForm(current).text).not.toContain("Label old");
+});
+
+test("questions with the same text are told apart by section", () => {
+	const current = formOf(
+		heading("p", "Parent"),
+		question("parent", { label: "Name" }),
+		heading("c", "Child"),
+		question("child", { label: "Name" }),
+	);
+	const swapped = aiEdit(current, ([parent, child]) => [
+		{ ...child, ref: "q1" },
+		{ ...parent, ref: "q2" },
+	]);
+	expect(outline(swapped)).toEqual(["# Child", "child", "# Parent", "parent"]);
+	expect(
+		buildColumns(current.fields, [], String).map(({ label }) => label),
+	).toEqual(["Parent: Name", "Child: Name"]);
 });
 
 test("a removed question stays in storage, worded as it was", () => {
@@ -308,11 +333,7 @@ test("a reworded question loses its saved answer and is shown again", async () =
 		heading("s"),
 		question("b"),
 	];
-	const asked = Object.fromEntries(
-		before
-			.filter((item): item is Field => item.type !== "section")
-			.map((q) => [q.id, questionWording(q)]),
-	);
+	const asked = Object.fromEntries(questionWordings(before));
 	const stored = { answers: { a: "Yes", b: "Hi" }, step: 1, asked };
 	expect(restoreDraft(before, stored)).toEqual({
 		answers: { a: "Yes", b: "Hi" },
@@ -328,9 +349,16 @@ test("a reworded question loses its saved answer and is shown again", async () =
 		step: 0,
 	});
 	expect(await formRevision(after)).not.toBe(await formRevision(before));
-	expect(await formRevision([...before].reverse())).toBe(
-		await formRevision(before),
-	);
+	// The same question under another heading is another question.
+	const moved = [before[0], heading("s", "Child"), before[2]];
+	expect(restoreDraft(moved, stored)).toEqual({
+		answers: { a: "Yes" },
+		step: 1,
+	});
+	expect(await formRevision(moved)).not.toBe(await formRevision(before));
+	expect(
+		await formRevision([question("b"), question("a", { placeholder: "x" })]),
+	).toBe(await formRevision([question("a"), question("b")]));
 	for (const nothing of [null, {}, { answers: 1, step: "x", asked: [] }]) {
 		expect(restoreDraft(before, nothing)).toEqual({ answers: {}, step: 0 });
 	}

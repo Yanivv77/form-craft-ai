@@ -14,6 +14,8 @@ export default defineConfig({
 	retries: process.env.CI ? 2 : 0,
 	workers: process.env.CI ? 1 : undefined,
 	// The throwaway database is far away, so a save alone takes 2 to 3 seconds.
+	// The longest flows take 20 s against the remote test database on a quiet machine.
+	timeout: 60_000,
 	expect: { timeout: 10_000 },
 	reporter: "list",
 	use: {

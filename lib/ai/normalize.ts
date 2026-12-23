@@ -167,36 +167,48 @@ export function normalizeFormDef(raw: unknown): FormDef {
 	};
 }
 
+/** A question as the model saw it, with the title of its section. */
+export interface SentQuestion {
+	field: Field;
+	section: string;
+}
+
 /**
  * Finds the question each returned field stands for, because its saved answers
- * follow the id. A model that reorders a form may number the refs anew, so a
- * field that kept its text is found by that text. A ref alone counts only while
- * the type is the same. Everything else is a new question.
+ * follow the id. Only the same text counts. A model that reorders and renames
+ * may number the refs anew, so a ref cannot prove that a renamed field is the
+ * same question. It then becomes a new one, and the old one keeps its answers.
+ * Questions with the same text are told apart by section, then by ref.
  */
 function matchQuestions(
 	entries: Entry[],
-	byRef: ReadonlyMap<string, Field>,
+	byRef: ReadonlyMap<string, SentQuestion>,
 ): Map<Entry, string> {
 	const ids = new Map<Entry, string>();
 	const free = new Set(byRef.values());
-	const claim = (find: (entry: Entry) => Field | undefined) => {
+	const claim = (find: (entry: Entry) => SentQuestion | undefined) => {
 		for (const entry of entries) {
 			if (ids.has(entry)) continue;
 			const question = find(entry);
 			if (!question || !free.delete(question)) continue;
-			ids.set(entry, question.id);
+			ids.set(entry, question.field.id);
 		}
 	};
-	const byOwnRef = ({ ref }: Entry) => byRef.get(ref ?? "");
+	const samePlace = (entry: Entry, sent?: SentQuestion) =>
+		sent?.field.label === entry.field.label && sent.section === entry.section;
 
 	claim((entry) => {
-		const question = byOwnRef(entry);
-		return question?.label === entry.field.label ? question : undefined;
+		const sent = byRef.get(entry.ref ?? "");
+		return samePlace(entry, sent) ? sent : undefined;
 	});
-	claim(({ field }) => [...free].find(({ label }) => label === field.label));
-	claim((entry) => {
-		const question = byOwnRef(entry);
-		return question?.type === entry.field.type ? question : undefined;
+	claim((entry) => [...free].find((sent) => samePlace(entry, sent)));
+	// Moved to another section, or the section was renamed.
+	const all = [...byRef.values()];
+	claim(({ field: { label } }) => {
+		const isOnly =
+			entries.filter(({ field }) => field.label === label).length === 1;
+		const sent = all.filter(({ field }) => field.label === label);
+		return isOnly && sent.length === 1 ? sent[0] : undefined;
 	});
 	return ids;
 }
@@ -205,7 +217,7 @@ function matchQuestions(
 export function normalizeEdit(
 	raw: unknown,
 	current: FormDef,
-	byRef: ReadonlyMap<string, Field>,
+	byRef: ReadonlyMap<string, SentQuestion>,
 ): FormDef {
 	const { title, description, entries } = readTexts(raw);
 	const ids = matchQuestions(entries, byRef);

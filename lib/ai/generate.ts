@@ -2,6 +2,7 @@ import {
 	detectLocale,
 	normalizeEdit,
 	normalizeFormDef,
+	type SentQuestion,
 } from "@/lib/ai/normalize";
 import {
 	EDIT_SYSTEM_PROMPT,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/ai/prompt";
 import { visibleItems } from "@/lib/forms/items";
 import { formDefSchema } from "@/lib/forms/schema";
-import type { Field, FormDef } from "@/lib/forms/types";
+import type { FormDef } from "@/lib/forms/types";
 
 export type GenerateResult =
 	| { ok: true; form: FormDef; locale: string }
@@ -152,11 +153,11 @@ export async function generateForm(
 /** What the model sees of a form: no ids, and the section named on every field. */
 export function describeForm(form: FormDef): {
 	text: string;
-	byRef: Map<string, Field>;
+	byRef: Map<string, SentQuestion>;
 } {
-	const byRef = new Map<string, Field>();
+	const byRef = new Map<string, SentQuestion>();
 	const fields: Record<string, unknown>[] = [];
-	let section: string | undefined;
+	let section = "";
 	for (const item of visibleItems(form.fields)) {
 		if (item.type === "section") {
 			section = item.label;
@@ -164,8 +165,8 @@ export function describeForm(form: FormDef): {
 		}
 		const { id: _id, hidden: _hidden, ...question } = item;
 		const ref = `q${byRef.size + 1}`;
-		byRef.set(ref, item);
-		fields.push({ ref, section, ...question });
+		byRef.set(ref, { field: item, section });
+		fields.push({ ref, ...(section && { section }), ...question });
 	}
 	const { title, description } = form;
 	return { text: JSON.stringify({ title, description, fields }), byRef };
