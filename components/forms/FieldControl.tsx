@@ -19,22 +19,31 @@ export function FieldControl({
 	onValue,
 	onToggle,
 	disabled,
+	describedBy,
 }: {
 	field: Field;
 	value?: string | string[];
 	onValue?: (value: string) => void;
 	onToggle?: (option: string, checked: boolean) => void;
 	disabled?: boolean;
+	/** Id of the text that says what is wrong with the answer. */
+	describedBy?: string;
 }) {
 	const t = useTranslations("PublicForm");
 	const text = typeof value === "string" ? value : "";
 	const options = field.options ?? [];
+	const problem = {
+		"aria-invalid": describedBy ? true : undefined,
+		"aria-describedby": describedBy,
+	};
 
 	switch (field.type) {
 		case "long_text":
 			return (
 				<textarea
 					id={field.id}
+					name={field.id}
+					{...problem}
 					className={inputClass}
 					rows={4}
 					placeholder={field.placeholder}
@@ -47,6 +56,8 @@ export function FieldControl({
 			return (
 				<select
 					id={field.id}
+					name={field.id}
+					{...problem}
 					className={inputClass}
 					value={text}
 					disabled={disabled}
@@ -68,6 +79,7 @@ export function FieldControl({
 							<input
 								type="radio"
 								name={field.id}
+								{...problem}
 								value={opt}
 								checked={text === opt}
 								disabled={disabled}
@@ -89,6 +101,7 @@ export function FieldControl({
 								<input
 									type="checkbox"
 									name={field.id}
+									{...problem}
 									value={opt}
 									checked={checked}
 									disabled={disabled}
@@ -115,6 +128,8 @@ export function FieldControl({
 			return (
 				<input
 					id={field.id}
+					name={field.id}
+					{...problem}
 					type={inputType}
 					className={inputClass}
 					placeholder={field.placeholder}

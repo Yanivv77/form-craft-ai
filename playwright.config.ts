@@ -13,18 +13,29 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,
 	workers: process.env.CI ? 1 : undefined,
+	// The throwaway database is far away, so a save alone takes 2 to 3 seconds.
+	// The longest flows take 20 s against the remote test database on a quiet machine.
+	timeout: 60_000,
+	expect: { timeout: 10_000 },
 	reporter: "list",
 	use: {
 		baseURL,
 		trace: "on-first-retry",
 	},
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-	webServer: {
-		// Builds + serves the OpenNext bundle on workerd, injecting E2E_TEST_MODE
-		// (and an isolated DATABASE_URL when .test-db-url exists) via wrangler --var.
-		command: "node scripts/preview-e2e.mjs",
-		url: baseURL,
-		reuseExistingServer: !process.env.CI,
-		timeout: 240 * 1000,
-	},
+	webServer: [
+		{
+			command: "node scripts/fake-gemini.mjs",
+			url: "http://127.0.0.1:8790",
+			reuseExistingServer: !process.env.CI,
+		},
+		{
+			// Builds + serves the OpenNext bundle on workerd, injecting E2E_TEST_MODE
+			// (and an isolated DATABASE_URL when .test-db-url exists) via wrangler --var.
+			command: "node scripts/preview-e2e.mjs",
+			url: baseURL,
+			reuseExistingServer: !process.env.CI,
+			timeout: 240 * 1000,
+		},
+	],
 });

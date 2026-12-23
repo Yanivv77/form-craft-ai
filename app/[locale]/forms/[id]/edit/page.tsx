@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { Builder } from "@/components/builder/Builder";
+import { aiUsesLeft } from "@/lib/ai/guards";
 import { getOptionalUser } from "@/lib/auth/server";
 import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
+import { visibleItems } from "@/lib/forms/items";
 import { getOwnedForm } from "@/lib/forms/queries";
 
 // Reads per-request auth + DB; must not be statically prerendered.
@@ -20,7 +22,11 @@ export default async function EditFormPage({
 	const user = await getOptionalUser();
 	if (!user) notFound();
 
-	const form = await getOwnedForm(getDb(getEnv()), id, user.id);
+	const db = getDb(getEnv());
+	const [form, usesLeft] = await Promise.all([
+		getOwnedForm(db, id, user.id),
+		aiUsesLeft(db, user.id),
+	]);
 	if (!form) notFound();
 
 	return (
@@ -28,10 +34,12 @@ export default async function EditFormPage({
 			<Builder
 				locale={locale}
 				formId={form.id}
+				version={form.updatedAt.toISOString()}
+				aiUsesLeft={usesLeft}
 				initialForm={{
 					title: form.title,
 					description: form.description,
-					fields: form.fields,
+					fields: visibleItems(form.fields),
 				}}
 				initialLocale={form.locale}
 			/>

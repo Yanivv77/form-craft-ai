@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { FIELD_TYPES } from "@/lib/forms/types";
 
-export const MAX_FIELDS = 12;
-export const MAX_OPTIONS = 8;
+export const MAX_QUESTIONS = 40;
+/** Questions and headings together. */
+export const MAX_ITEMS = 80;
+export const MAX_OPTIONS = 20;
+
+const label = z.string().trim().min(1);
 
 export const fieldSchema = z.object({
 	id: z.string().min(1),
-	label: z.string().min(1),
+	label,
 	type: z.enum(FIELD_TYPES),
 	required: z.boolean(),
 	placeholder: z.string().optional(),
@@ -14,11 +18,16 @@ export const fieldSchema = z.object({
 	hidden: z.boolean().optional(),
 });
 
-export const formDefSchema = z.object({
-	title: z.string().min(1),
-	description: z.string(),
-	fields: z.array(fieldSchema).max(MAX_FIELDS),
+export const sectionSchema = z.object({
+	id: z.string().min(1),
+	type: z.literal("section"),
+	label,
 });
 
-export type FieldInput = z.infer<typeof fieldSchema>;
-export type FormDefInput = z.infer<typeof formDefSchema>;
+export const formDefSchema = z.object({
+	title: z.string().trim().min(1),
+	description: z.string(),
+	fields: z
+		.array(z.discriminatedUnion("type", [fieldSchema, sectionSchema]))
+		.max(MAX_ITEMS),
+});

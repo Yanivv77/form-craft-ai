@@ -1,6 +1,7 @@
 // Playwright webServer command. Builds the OpenNext bundle, then serves it under
 // workerd with test overrides injected via wrangler `--var` (no .dev.vars edit):
 //   - E2E_TEST_MODE:true             → enables the guarded test routes
+//   - GEMINI_BASE_URL                → scripts/fake-gemini.mjs, never the real one
 //   - DATABASE_URL:<isolated db>     → only if .test-db-url exists (isolated run)
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -10,7 +11,12 @@ const build = spawnSync("pnpm", ["exec", "opennextjs-cloudflare", "build"], {
 });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const vars = ["--var", "E2E_TEST_MODE:true"];
+const vars = [
+	"--var",
+	"E2E_TEST_MODE:true",
+	"--var",
+	"GEMINI_BASE_URL:http://127.0.0.1:8790",
+];
 if (existsSync(".test-db-url")) {
 	const url = readFileSync(".test-db-url", "utf8").trim();
 	vars.push("--var", `DATABASE_URL:${url}`);

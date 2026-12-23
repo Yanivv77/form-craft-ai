@@ -1,11 +1,29 @@
-import type { Field } from "@/lib/forms/types";
+import { askedQuestions } from "@/lib/forms/items";
+import type { Field, FormItem } from "@/lib/forms/types";
+
+export const MAX_ANSWER_LENGTH = 5000;
+
+/** Each one has a text under `PublicForm.problems` in messages/. */
+export type AnswerProblem =
+	| "required"
+	| "option"
+	| "email"
+	| "url"
+	| "number"
+	| "date"
+	| "too_long"
+	| "invalid";
+
+export type Answers = Record<string, string | string[]>;
 
 export interface ValidationResult {
 	ok: boolean;
-	/** Keyed by field id; `_form` holds a submission-level error. */
-	errors: Record<string, string>;
+	/** Keyed by field id. */
+	errors: Record<string, AnswerProblem>;
+	/** The submission answers a question this form does not ask, or no longer does. */
+	outdated: boolean;
 	/** Cleaned answers, keyed by field id, ready to persist. */
-	answers: Record<string, string | string[]>;
+	answers: Answers;
 }
 
 function isEmpty(value: unknown): boolean {
@@ -18,9 +36,6 @@ function isEmpty(value: unknown): boolean {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function isEmail(s: string): boolean {
-	return EMAIL_RE.test(s);
-}
 function isUrl(s: string): boolean {
 	try {
 		const u = new URL(s);
@@ -29,96 +44,89 @@ function isUrl(s: string): boolean {
 		return false;
 	}
 }
-function isNumber(s: string): boolean {
-	return s.trim() !== "" && Number.isFinite(Number(s));
-}
-function isDate(s: string): boolean {
-	return DATE_RE.test(s) && !Number.isNaN(Date.parse(s));
-}
 
-/** Type / option-membership / shape check for a non-empty value. */
-function validateValue(field: Field, value: unknown): string | null {
+/** Checks a non-empty value. Returns the answer to store, or what is wrong with it. */
+function readValue(
+	field: Field,
+	value: unknown,
+): { answer: string | string[] } | { problem: AnswerProblem } {
+	const options = field.options ?? [];
 	if (field.type === "checkbox") {
-		const arr = Array.isArray(value) ? value : [value];
-		const options = new Set(field.options ?? []);
-		for (const v of arr) {
-			if (typeof v !== "string" || !options.has(v)) {
-				return "Please choose from the options.";
-			}
-		}
-		return null;
+		const picked: unknown[] = Array.isArray(value) ? value : [value];
+		return picked.every((v) => typeof v === "string" && options.includes(v))
+			? { answer: options.filter((option) => picked.includes(option)) }
+			: { problem: "option" };
 	}
 
-	// Every other type expects a single scalar value.
-	if (Array.isArray(value)) return "Invalid value.";
-	const s = String(value);
+	if (typeof value !== "string" && typeof value !== "number") {
+		return { problem: "invalid" };
+	}
+	// Options are compared as they are stored, also those saved with spaces.
+	if (field.type === "select" || field.type === "radio") {
+		return options.includes(String(value))
+			? { answer: String(value) }
+			: { problem: "option" };
+	}
+	const answer = String(value).trim();
+	if (answer.length > MAX_ANSWER_LENGTH) return { problem: "too_long" };
 
 	switch (field.type) {
-		case "select":
-		case "radio":
-			return (field.options ?? []).includes(s)
-				? null
-				: "Please choose from the options.";
 		case "email":
-			return isEmail(s) ? null : "Enter a valid email address.";
+			return EMAIL_RE.test(answer) ? { answer } : { problem: "email" };
 		case "url":
-			return isUrl(s)
-				? null
-				: "Enter a valid URL (including http:// or https://).";
+			return isUrl(answer) ? { answer } : { problem: "url" };
 		case "number":
-			return isNumber(s) ? null : "Enter a number.";
+			return Number.isFinite(Number(answer))
+				? { answer }
+				: { problem: "number" };
 		case "date":
-			return isDate(s) ? null : "Enter a valid date.";
+			return DATE_RE.test(answer) && !Number.isNaN(Date.parse(answer))
+				? { answer }
+				: { problem: "date" };
 		default:
-			return null; // short_text / long_text
+			return { answer };
 	}
 }
 
-function cleanValue(field: Field, value: unknown): string | string[] {
-	if (field.type === "checkbox") {
-		return (Array.isArray(value) ? value : [value]).map((v) => String(v));
+/** Checks the answers to these questions. The public form uses it before it moves on. */
+export function checkAnswers(
+	questions: Field[],
+	raw: Record<string, unknown>,
+): Pick<ValidationResult, "errors" | "answers"> {
+	const errors: ValidationResult["errors"] = {};
+	const answers: Answers = {};
+	for (const field of questions) {
+		const value = raw[field.id];
+		if (isEmpty(value)) {
+			if (field.required) errors[field.id] = "required";
+			continue;
+		}
+		const result = readValue(field, value);
+		if ("problem" in result) errors[field.id] = result.problem;
+		else answers[field.id] = result.answer;
 	}
-	return String(value);
+	return { errors, answers };
 }
 
 /**
  * Validate a raw submission against a form's fields: required, per-type
  * (email/url/number/date), option membership, array-vs-scalar shape, and
- * rejection of unknown field ids. Answers are keyed by field id.
+ * rejection of answers to anything the form does not ask. Answers are keyed by
+ * field id.
  */
 export function validateSubmission(
-	fields: Field[],
+	items: FormItem[],
 	raw: Record<string, unknown>,
 ): ValidationResult {
-	const errors: Record<string, string> = {};
-	const answers: Record<string, string | string[]> = {};
-	const knownIds = new Set(fields.map((f) => f.id));
-
-	// Reject answer keys that match no field (tampering / stale clients).
-	for (const key of Object.keys(raw)) {
-		if (!knownIds.has(key)) {
-			errors._form = "Your submission contained unexpected fields.";
-			break;
-		}
-	}
-
-	for (const field of fields) {
-		// Removed (hidden) fields are not required and not re-validated.
-		if (field.hidden) continue;
-		const value = raw[field.id];
-
-		if (isEmpty(value)) {
-			if (field.required) errors[field.id] = "This field is required.";
-			continue;
-		}
-
-		const error = validateValue(field, value);
-		if (error) {
-			errors[field.id] = error;
-			continue;
-		}
-		answers[field.id] = cleanValue(field, value);
-	}
-
-	return { ok: Object.keys(errors).length === 0, errors, answers };
+	const asked = askedQuestions(items);
+	const askedIds = new Set(asked.map((f) => f.id));
+	const outdated =
+		asked.length === 0 || Object.keys(raw).some((id) => !askedIds.has(id));
+	const { errors, answers } = checkAnswers(asked, raw);
+	return {
+		ok: !outdated && Object.keys(errors).length === 0,
+		errors,
+		outdated,
+		answers,
+	};
 }

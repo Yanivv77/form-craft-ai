@@ -35,10 +35,19 @@ export interface Field {
 	hidden?: boolean;
 }
 
+/** A heading in the list of questions. It starts a new part and takes no answer. */
+export interface Section {
+	id: string;
+	type: "section";
+	label: string;
+}
+
+export type FormItem = Field | Section;
+
 export interface FormDef {
 	title: string;
 	description: string;
-	fields: Field[];
+	fields: FormItem[];
 }
 
 /** Field types that accept free text (and therefore a placeholder). */

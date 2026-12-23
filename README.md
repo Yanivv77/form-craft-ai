@@ -13,9 +13,12 @@ From an idea to a shareable form. AI writes the first draft, you edit it.
 ## What it does
 
 - Describe a form in plain language and get editable questions from Gemini.
+- Describe a change and the AI makes it, with undo.
+- Split long forms into parts. Respondents see one at a time and keep their
+  answers through a refresh.
 - Build anonymously in the browser. You sign in only when you save.
 - Share a public link and collect responses from anyone.
-- Export responses to CSV.
+- Read responses in the app and export them to CSV.
 - Works in English and Hebrew (right to left).
 
 ## Built with

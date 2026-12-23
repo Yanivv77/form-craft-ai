@@ -33,9 +33,6 @@
 		"save": "Save form",
 		"saveChanges": "Save changes",
 		"saving": "Saving…",
-		"genericError": "Couldn't generate that form. Please try again.",
-		"networkError": "Couldn't reach the generator. Please try again.",
-		"saveError": "Couldn't save your form. Please try again.",
 		"stepCreate": "Create",
 		"stepEdit": "Edit",
 		"stepPreview": "Preview",
@@ -52,7 +49,23 @@
 			"Customer feedback",
 			"Job application"
 		],
-		"buildManually": "or build it from scratch"
+		"buildManually": "or build it from scratch",
+		"addSection": "Add section",
+		"aiUsesLeft": "{left} of {max} AI uses left",
+		"errors": {
+			"empty_prompt": "Describe the form you want first.",
+			"prompt_too_long": "Keep the description under {max} characters.",
+			"form_invalid": "Finish the questions first. Every question needs text, every choice needs options, and none can ask for a password.",
+			"form_too_long": "This form is too long for the AI to change. You can still edit it by hand.",
+			"unavailable": "The AI isn't answering right now. Please try again.",
+			"no_form": "We couldn't make a form from that. Try describing it another way.",
+			"budget": "The AI has reached its limit for today. Please try again tomorrow.",
+			"guest_limit": "You've used today's free tries. Sign in to keep going.",
+			"user_limit": "You've used all {max} of your AI uses. You can still build and edit forms by hand.",
+			"user_day": "You've reached today's AI limit. Please try again tomorrow.",
+			"network": "Couldn't reach the AI. Check your connection and try again."
+		},
+		"saveAnyway": "Save mine anyway"
 	},
 	"FieldEditor": {
 		"questionLabel": "Question label",
@@ -78,7 +91,12 @@
 			"select": "Dropdown",
 			"radio": "Single choice",
 			"checkbox": "Multiple choice"
-		}
+		},
+		"addBelow": "Add a question below",
+		"sectionLabel": "Section title",
+		"sectionPlaceholder": "Section title",
+		"removeSection": "Remove section title",
+		"passwordWarning": "Forms can't ask for passwords, because answers are stored as plain text."
 	},
 	"Preview": {
 		"eyebrow": "Live preview",
@@ -92,7 +110,23 @@
 		"select": "Select…",
 		"thanksTitle": "Thanks!",
 		"thanksBody": "Your response has been recorded.",
-		"error": "Something went wrong. Please try again."
+		"error": "Something went wrong. Please try again.",
+		"next": "Next",
+		"back": "Back",
+		"step": "Part {step} of {total}",
+		"tooMany": "Too many responses from this network right now. Wait a minute and try again.",
+		"outdated": "This form has changed since you opened it. Reload the page, and your answers will still be here.",
+		"problems": {
+			"required": "This field is required.",
+			"option": "Please choose from the options.",
+			"email": "Enter a valid email address.",
+			"url": "Enter a full address, starting with https://",
+			"number": "Enter a number.",
+			"date": "Enter a valid date.",
+			"too_long": "This answer is too long.",
+			"invalid": "Check this answer."
+		},
+		"required": "(required)"
 	},
 	"Dashboard": {
 		"title": "Your forms",
@@ -111,16 +145,26 @@
 		"copy": "Copy",
 		"copied": "Copied",
 		"openForm": "Open form",
-		"close": "Close",
-		"delete": "Delete"
+		"close": "Close"
 	},
 	"OwnerForm": {
 		"edit": "Edit",
-		"delete": "Delete",
 		"shareLink": "Share link:",
 		"responses": "Responses ({count})",
 		"noResponses": "No responses yet.",
-		"exportCsv": "Export CSV"
+		"exportCsv": "Export CSV",
+		"submitted": "Submitted",
+		"submittedUtc": "Submitted (UTC)",
+		"removed": "{label} (removed)",
+		"response": "Response",
+		"noAnswer": "No answer",
+		"previousResponse": "Previous response",
+		"nextResponse": "Next response",
+		"close": "Close",
+		"pages": "Pages of responses",
+		"page": "Page {page} of {pages}",
+		"newer": "Newer",
+		"older": "Older"
 	},
 	"LanguageSwitcher": {
 		"label": "Language",
@@ -131,5 +175,32 @@
 		"title": "Page not found",
 		"description": "The page you’re looking for doesn’t exist.",
 		"backHome": "Back to home"
+	},
+	"AiEdit": {
+		"label": "Change the form with AI",
+		"placeholder": "For example: add a section about dietary needs",
+		"apply": "Make the change",
+		"applying": "Changing…",
+		"undo": "Undo",
+		"summary": "Done. Questions added: {added}, changed: {changed}, removed: {removed}. {sections, select, changed {Sections updated.} other {}}"
+	},
+	"FormProblems": {
+		"invalid": "Something in this form can't be saved. Check the questions and try again.",
+		"empty_title": "Give the form a title.",
+		"empty_label": "Every question and section needs text.",
+		"no_options": "Every choice question needs at least one option.",
+		"no_questions": "Add at least one question.",
+		"too_many_questions": "A form can have up to {max} questions.",
+		"password_question": "Remove the question that asks for a password.",
+		"not_found": "This form no longer exists.",
+		"failed": "Couldn't save your form. Please try again.",
+		"conflict": "This form was changed somewhere else since you opened it, maybe in another tab. Saving now would replace those changes."
+	},
+	"DeleteForm": {
+		"delete": "Delete",
+		"title": "Delete “{title}”?",
+		"description": "The form and all its responses will be deleted for good.",
+		"cancel": "Cancel",
+		"confirm": "Delete form"
 	}
 }

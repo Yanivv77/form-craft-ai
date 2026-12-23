@@ -4,17 +4,27 @@ import {
 	ArrowLeft,
 	ArrowRight,
 	ArrowUp,
+	Heading,
 	Loader2,
 	Plus,
 	Sparkles,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { FieldEditor } from "@/components/builder/FieldEditor";
+import { flushSync } from "react-dom";
+import type { GenerateProblem, GenerateReply } from "@/app/api/generate/route";
+import { AiEdit } from "@/components/builder/AiEdit";
+import {
+	FieldEditor,
+	labelInputId,
+	SectionEditor,
+} from "@/components/builder/FieldEditor";
 import { LivePreview } from "@/components/builder/LivePreview";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
+import { MAX_AI_USES, MAX_PROMPT_LENGTH } from "@/lib/ai/limits";
 import { authClient, useSession } from "@/lib/auth/client";
+import { type AiEditSummary, summarizeEdit } from "@/lib/builder/ai-edit";
 import {
 	clearDraft,
 	loadDraft,
@@ -23,12 +33,15 @@ import {
 	takePendingSave,
 } from "@/lib/builder/draft";
 import { saveForm, updateForm } from "@/lib/forms/actions";
-import { MAX_FIELDS } from "@/lib/forms/schema";
+import type { FormProblem } from "@/lib/forms/check";
+import { isQuestion, visibleQuestions } from "@/lib/forms/items";
+import { MAX_ITEMS, MAX_QUESTIONS } from "@/lib/forms/schema";
 import {
 	CHOICE_TYPES,
 	type Field,
 	type FieldType,
 	type FormDef,
+	type FormItem,
 	TEXT_LIKE_TYPES,
 } from "@/lib/forms/types";
 import { newFieldId } from "@/lib/ids";
@@ -36,6 +49,8 @@ import { newFieldId } from "@/lib/ids";
 const controlClass = "field-input px-3.5 py-2.5 text-sm";
 
 type Step = "create" | "edit" | "preview";
+type SaveProblem = FormProblem | "not_found" | "conflict" | "failed";
+type AiProblem = GenerateProblem | "network";
 
 function defaultField(): Field {
 	return { id: newFieldId(), label: "", type: "short_text", required: false };
@@ -46,14 +61,22 @@ export function Builder({
 	initialForm,
 	initialLocale,
 	formId,
+	version,
+	aiUsesLeft,
 }: {
 	locale: string;
 	initialForm?: FormDef;
 	initialLocale?: string;
 	formId?: string;
+	/** Which version of a saved form this is, to notice changes from elsewhere. */
+	version?: string;
+	/** Null for guests, who have a daily limit instead. */
+	aiUsesLeft: number | null;
 }) {
 	const t = useTranslations("Builder");
 	const tHeader = useTranslations("Header");
+	const tField = useTranslations("FieldEditor");
+	const tSave = useTranslations("FormProblems");
 	const router = useRouter();
 	const { data: session } = useSession();
 	const isEditing = Boolean(formId);
@@ -65,10 +88,16 @@ export function Builder({
 	const [step, setStep] = useState<Step>(isEditing ? "edit" : "create");
 	const [idea, setIdea] = useState("");
 	const [generating, setGenerating] = useState(false);
-	const [genError, setGenError] = useState<string | null>(null);
-	const [signInNeeded, setSignInNeeded] = useState(false);
+	const [aiProblem, setAiProblem] = useState<AiProblem>();
+	const [usesLeft, setUsesLeft] = useState(aiUsesLeft);
+	/** The form before the last AI change, until something else changes it. */
+	const [undo, setUndo] = useState<{
+		form: FormDef;
+		locale: string;
+		summary: AiEditSummary;
+	}>();
 	const [saving, setSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
+	const [saveProblem, setSaveProblem] = useState<SaveProblem>();
 	const hydrated = useRef(false);
 
 	// Hydrate the anonymous draft, and finish a save that was interrupted by the
@@ -87,34 +116,35 @@ export function Builder({
 				setContentLocale(draft.locale);
 				// A draft with real questions resumes on the editor, not the blank
 				// create card.
-				if (draft.form.fields.some((f) => !f.hidden)) setStep("edit");
+				if (draft.form.fields.length > 0) setStep("edit");
 			}
 			return;
 		}
 
+		// The draft goes back into the editor before anything can fail, so a save
+		// that does not work out loses nothing.
+		window.history.replaceState({}, "", window.location.pathname);
+		const draft = takePendingSave() ?? loadDraft();
+		if (!draft) return;
+		setForm(draft.form);
+		setContentLocale(draft.locale);
 		setStep("preview");
 		(async () => {
 			const session = await authClient.getSession();
-			const pending = takePendingSave();
-			if (session.data && pending) {
-				const res = await saveForm({
-					form: pending.form,
-					locale: pending.locale,
-				});
-				if ("id" in res) {
-					clearDraft();
-					router.push(`/forms/${res.id}`);
-					return;
-				}
-				setSaveError(res.error);
+			if (!session.data) return;
+			setSaving(true);
+			const res = await saveForm(draft);
+			if ("error" in res) {
+				setSaveProblem(res.error);
+				setSaving(false);
+				return;
 			}
-			window.history.replaceState({}, "", window.location.pathname);
-			const draft = pending ?? loadDraft();
-			if (draft) {
-				setForm(draft.form);
-				setContentLocale(draft.locale);
-			}
-		})();
+			clearDraft();
+			router.push(`/forms/${res.id}`);
+		})().catch(() => {
+			setSaveProblem("failed");
+			setSaving(false);
+		});
 	}, [isEditing, router]);
 
 	// Mirror the home builder to localStorage on every change.
@@ -123,117 +153,123 @@ export function Builder({
 		saveDraft({ form, locale: contentLocale });
 	}, [form, contentLocale, isEditing]);
 
-	function updateFieldById(id: string, patch: Partial<Field>) {
-		setForm((f) => ({
-			...f,
-			fields: f.fields.map((fld) =>
-				fld.id === id ? { ...fld, ...patch } : fld,
+	/** Every change made by hand goes through here. It ends the chance to undo the AI. */
+	function edit(change: (form: FormDef) => FormDef) {
+		setForm(change);
+		setUndo(undefined);
+		setSaveProblem(undefined);
+	}
+
+	const editItems = (change: (items: FormItem[]) => FormItem[]) =>
+		edit((f) => ({ ...f, fields: change(f.fields) }));
+
+	const updateItem = (id: string, patch: Partial<Field>) =>
+		editItems((items) =>
+			items.map((item) =>
+				item.id === id ? ({ ...item, ...patch } as FormItem) : item,
 			),
-		}));
+		);
+
+	function changeType(field: Field, type: FieldType) {
+		updateItem(field.id, {
+			type,
+			options: !CHOICE_TYPES.has(type)
+				? undefined
+				: field.options && field.options.length >= 2
+					? field.options
+					: [1, 2].map((n) => tField("option", { n })),
+			placeholder: TEXT_LIKE_TYPES.has(type) ? field.placeholder : undefined,
+		});
 	}
 
-	function changeTypeById(id: string, type: FieldType) {
-		setForm((f) => ({
-			...f,
-			fields: f.fields.map((fld) => {
-				if (fld.id !== id) return fld;
-				const next: Field = { ...fld, type };
-				if (CHOICE_TYPES.has(type)) {
-					next.options =
-						fld.options && fld.options.length >= 2
-							? fld.options
-							: ["Option 1", "Option 2"];
-				} else {
-					next.options = undefined;
-				}
-				if (!TEXT_LIKE_TYPES.has(type)) next.placeholder = undefined;
-				return next;
+	/** Adds an item under another one, or at the end, and puts the cursor in it. */
+	function addItem(item: FormItem, belowId?: string) {
+		flushSync(() =>
+			editItems((items) => {
+				const at = items.findIndex(({ id }) => id === belowId);
+				return at < 0 ? [...items, item] : items.toSpliced(at + 1, 0, item);
 			}),
-		}));
+		);
+		document.getElementById(labelInputId(item.id))?.focus();
 	}
 
-	function addField() {
-		setForm((f) => {
-			if (f.fields.filter((x) => !x.hidden).length >= MAX_FIELDS) return f;
-			return { ...f, fields: [...f.fields, defaultField()] };
+	// Saving keeps the removed questions of a saved form, for its responses.
+	const removeItem = (id: string) =>
+		editItems((items) => items.filter((item) => item.id !== id));
+
+	const moveItem = (id: string, dir: -1 | 1) =>
+		editItems((items) => {
+			const from = items.findIndex((item) => item.id === id);
+			const other = items[from + dir];
+			if (from < 0 || !other) return items;
+			return items.with(from, other).with(from + dir, items[from]);
 		});
-	}
 
-	function removeFieldById(id: string) {
-		setForm((f) => {
-			// Existing forms soft-delete (keep response ids resolvable); new ones drop.
-			if (isEditing) {
-				return {
-					...f,
-					fields: f.fields.map((fld) =>
-						fld.id === id ? { ...fld, hidden: true } : fld,
-					),
-				};
-			}
-			return { ...f, fields: f.fields.filter((fld) => fld.id !== id) };
-		});
-	}
-
-	function moveFieldById(id: string, dir: -1 | 1) {
-		setForm((f) => {
-			const visible = f.fields.filter((x) => !x.hidden);
-			const hidden = f.fields.filter((x) => x.hidden);
-			const idx = visible.findIndex((x) => x.id === id);
-			const target = idx + dir;
-			if (idx < 0 || target < 0 || target >= visible.length) return f;
-			const reordered = [...visible];
-			[reordered[idx], reordered[target]] = [reordered[target], reordered[idx]];
-			return { ...f, fields: [...reordered, ...hidden] };
-		});
-	}
-
-	async function onGenerate() {
-		if (!idea.trim() || generating) return;
+	/** One call to the AI: a new form, or with `current` a change to that form. */
+	async function askAi(prompt: string, current?: FormDef) {
 		setGenerating(true);
-		setGenError(null);
-		setSignInNeeded(false);
+		setAiProblem(undefined);
 		try {
 			const res = await fetch("/api/generate", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ prompt: idea }),
+				body: JSON.stringify({ prompt, form: current, locale: contentLocale }),
 			});
-			const data = (await res.json()) as {
-				form?: FormDef;
-				locale?: string;
-				error?: string;
-				signInPrompt?: boolean;
-			};
-			if (!res.ok || !data.form) {
-				setGenError(data.error ?? t("genericError"));
-				setSignInNeeded(Boolean(data.signInPrompt));
-				return;
+			const reply = (await res.json()) as GenerateReply;
+			if ("error" in reply) {
+				setAiProblem(reply.error);
+				if (reply.error === "user_limit") setUsesLeft(0);
+				return null;
 			}
-			setForm(data.form);
-			setContentLocale(data.locale ?? locale);
-			setStep("edit");
+			setUsesLeft(reply.usesLeft);
+			setContentLocale(reply.locale);
+			return reply.form;
 		} catch {
-			setGenError(t("networkError"));
+			setAiProblem("network");
+			return null;
 		} finally {
 			setGenerating(false);
 		}
 	}
 
-	async function onSave() {
-		if (saving) return;
-		setSaving(true);
-		setSaveError(null);
+	async function onGenerate() {
+		if (!idea.trim() || generating) return;
+		const generated = await askAi(idea);
+		if (!generated) return;
+		edit(() => generated);
+		setStep("edit");
+	}
+
+	async function onAiEdit(change: string): Promise<boolean> {
+		if (generating) return false;
+		const next = await askAi(change, form);
+		if (!next) return false;
+		edit(() => next);
+		setUndo({
+			form,
+			locale: contentLocale,
+			summary: summarizeEdit(form, next),
+		});
+		return true;
+	}
+
+	function onUndo() {
+		if (!undo) return;
+		setContentLocale(undo.locale);
+		edit(() => undo.form);
+	}
+
+	/** Saves and leaves the page. Returns what went wrong, if anything did. */
+	async function save(overwrite: boolean): Promise<SaveProblem | undefined> {
 		try {
-			if (isEditing && formId) {
+			if (formId) {
 				const res = await updateForm({
 					id: formId,
 					form,
 					locale: contentLocale,
+					version: overwrite ? undefined : version,
 				});
-				if ("error" in res) {
-					setSaveError(res.error);
-					return;
-				}
+				if ("error" in res) return res.error;
 				router.push(`/forms/${formId}`);
 				return;
 			}
@@ -241,30 +277,42 @@ export function Builder({
 			const session = await authClient.getSession();
 			if (session.data) {
 				const res = await saveForm({ form, locale: contentLocale });
-				if ("error" in res) {
-					setSaveError(res.error);
-					return;
-				}
+				if ("error" in res) return res.error;
 				clearDraft();
 				router.push(`/forms/${res.id}`);
 				return;
 			}
 
-			// Anonymous: stash the draft, sign in, then auto-complete on return.
+			// Anonymous: stash the draft, sign in, then auto-complete on return. The
+			// button works again, because the browser's back button may return here.
+			setSaving(false);
 			stashPendingSave({ form, locale: contentLocale });
-			await authClient.signIn.social({
+			const { error } = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: `/${locale}?save=1`,
 			});
+			return error ? "failed" : undefined;
 		} catch {
-			setSaveError(t("saveError"));
-		} finally {
-			setSaving(false);
+			return "failed";
 		}
 	}
 
-	const visibleFields = form.fields.filter((f) => !f.hidden);
-	const canPreview = visibleFields.length > 0;
+	async function onSave(overwrite = false) {
+		if (saving) return;
+		setSaving(true);
+		const problem = await save(overwrite);
+		setSaveProblem(problem);
+		// After a save the button stays off until the next page opens. A second
+		// click would save the form twice.
+		if (problem) setSaving(false);
+	}
+
+	const items = form.fields;
+	const questionCount = visibleQuestions(form.fields).length;
+	const canPreview = questionCount > 0;
+	const hasRoom = items.length < MAX_ITEMS;
+	const isFull = !hasRoom || questionCount >= MAX_QUESTIONS;
+	const aiUsedUp = usesLeft === 0;
 	const signedIn = Boolean(session);
 	const examples = t.raw("examples") as string[];
 
@@ -276,9 +324,51 @@ export function Builder({
 	);
 	const chip = pill("bg-secondary text-secondary-foreground");
 
+	const aiNotice = (
+		<>
+			{aiProblem ? (
+				<p
+					role="alert"
+					className="animate-rise text-sm text-destructive"
+					data-testid="gen-error"
+				>
+					{t(`errors.${aiProblem}`, {
+						max: aiProblem === "user_limit" ? MAX_AI_USES : MAX_PROMPT_LENGTH,
+					})}
+				</p>
+			) : null}
+			{aiProblem === "guest_limit" ? (
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() =>
+						authClient.signIn.social({
+							provider: "google",
+							callbackURL: `/${locale}`,
+						})
+					}
+					data-testid="gen-signin"
+				>
+					{tHeader("signIn")}
+				</Button>
+			) : null}
+			{usesLeft !== null && aiProblem !== "user_limit" ? (
+				<p
+					className="text-xs text-muted-foreground tabular-nums"
+					data-testid="ai-uses-left"
+				>
+					{aiUsedUp
+						? t("errors.user_limit", { max: MAX_AI_USES })
+						: t("aiUsesLeft", { left: usesLeft, max: MAX_AI_USES })}
+				</p>
+			) : null}
+		</>
+	);
+
 	function goTo(s: Step) {
 		if (s === "preview" && !canPreview) return;
 		setStep(s);
+		window.scrollTo({ top: 0, behavior: "instant" });
 	}
 
 	return (
@@ -316,10 +406,17 @@ export function Builder({
 							className="w-full resize-none bg-transparent px-5 pt-5 pb-2 text-base text-foreground outline-none placeholder:text-muted-foreground/80"
 							rows={3}
 							placeholder={t("ideaPlaceholder")}
+							maxLength={MAX_PROMPT_LENGTH}
 							value={idea}
 							onChange={(e) => setIdea(e.target.value)}
 							onKeyDown={(e) => {
-								if ((e.metaKey || e.ctrlKey) && e.key === "Enter") onGenerate();
+								if (
+									(e.metaKey || e.ctrlKey) &&
+									e.key === "Enter" &&
+									!aiUsedUp
+								) {
+									onGenerate();
+								}
 							}}
 						/>
 						<div className="flex items-center justify-between gap-3 px-4 pt-1 pb-4">
@@ -332,7 +429,7 @@ export function Builder({
 								size="icon"
 								className="size-10 rounded-full"
 								onClick={onGenerate}
-								disabled={generating || !idea.trim()}
+								disabled={generating || aiUsedUp || !idea.trim()}
 								aria-label={t("generate")}
 								data-testid="generate"
 							>
@@ -345,30 +442,9 @@ export function Builder({
 						</div>
 					</div>
 
-					{genError ? (
-						<p
-							className="animate-rise mt-3.5 text-sm text-destructive"
-							data-testid="gen-error"
-						>
-							{genError}
-						</p>
-					) : null}
-					{signInNeeded ? (
-						<Button
-							type="button"
-							variant="outline"
-							className="mt-3.5"
-							onClick={() =>
-								authClient.signIn.social({
-									provider: "google",
-									callbackURL: `/${locale}`,
-								})
-							}
-							data-testid="gen-signin"
-						>
-							{tHeader("signIn")}
-						</Button>
-					) : null}
+					<div className="mt-3.5 flex flex-col items-center gap-3 empty:hidden">
+						{aiNotice}
+					</div>
 
 					<div
 						className="animate-rise mt-6 flex flex-wrap items-center justify-center gap-2"
@@ -409,16 +485,20 @@ export function Builder({
 			) : null}
 
 			{step === "edit" ? (
-				<section className="animate-rise flex flex-col gap-4">
+				// Nothing can be edited while the AI works on the form, or its reply
+				// would overwrite the edit.
+				<section
+					className="animate-rise flex flex-col gap-4"
+					inert={generating}
+					aria-busy={generating}
+				>
 					<div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5">
 						<input
 							aria-label={t("titleLabel")}
 							className="field-input w-full px-3.5 py-2.5 text-lg font-semibold"
 							value={form.title}
 							placeholder={t("titlePlaceholder")}
-							onChange={(e) =>
-								setForm((f) => ({ ...f, title: e.target.value }))
-							}
+							onChange={(e) => edit((f) => ({ ...f, title: e.target.value }))}
 						/>
 						<textarea
 							aria-label={t("descriptionLabel")}
@@ -427,9 +507,22 @@ export function Builder({
 							value={form.description}
 							placeholder={t("descriptionPlaceholder")}
 							onChange={(e) =>
-								setForm((f) => ({ ...f, description: e.target.value }))
+								edit((f) => ({ ...f, description: e.target.value }))
 							}
 						/>
+					</div>
+
+					<div className="flex flex-col gap-2.5">
+						<AiEdit
+							pending={generating}
+							disabled={aiUsedUp || questionCount === 0}
+							summary={undo?.summary}
+							onApply={onAiEdit}
+							onUndo={onUndo}
+						/>
+						<div className="flex flex-wrap items-center gap-3 px-1 empty:hidden">
+							{aiNotice}
+						</div>
 					</div>
 
 					<div className="flex items-center justify-between px-1 pt-1">
@@ -437,36 +530,65 @@ export function Builder({
 							{t("questions")}
 						</p>
 						<span className="text-xs tabular-nums text-muted-foreground">
-							{visibleFields.length} / {MAX_FIELDS}
+							{questionCount} / {MAX_QUESTIONS}
 						</span>
 					</div>
 
 					<div className="flex flex-col gap-3" data-testid="field-list">
-						{visibleFields.map((field, i) => (
-							<FieldEditor
-								key={field.id}
-								field={field}
-								isFirst={i === 0}
-								isLast={i === visibleFields.length - 1}
-								onChange={(patch) => updateFieldById(field.id, patch)}
-								onChangeType={(type) => changeTypeById(field.id, type)}
-								onRemove={() => removeFieldById(field.id)}
-								onMoveUp={() => moveFieldById(field.id, -1)}
-								onMoveDown={() => moveFieldById(field.id, 1)}
-							/>
-						))}
+						{items.map((item, i) => {
+							const actions = {
+								isFirst: i === 0,
+								isLast: i === items.length - 1,
+								onRemove: () => removeItem(item.id),
+								onMoveUp: () => moveItem(item.id, -1),
+								onMoveDown: () => moveItem(item.id, 1),
+							};
+							return isQuestion(item) ? (
+								<FieldEditor
+									key={item.id}
+									{...actions}
+									field={item}
+									onChange={(patch) => updateItem(item.id, patch)}
+									onChangeType={(type) => changeType(item, type)}
+									onAddBelow={
+										isFull ? undefined : () => addItem(defaultField(), item.id)
+									}
+								/>
+							) : (
+								<SectionEditor
+									key={item.id}
+									{...actions}
+									section={item}
+									onChange={(label) => updateItem(item.id, { label })}
+								/>
+							);
+						})}
 					</div>
 
-					<Button
-						type="button"
-						variant="outline"
-						onClick={addField}
-						disabled={visibleFields.length >= MAX_FIELDS}
-						className="h-11 w-full gap-2 border-dashed text-muted-foreground hover:text-foreground"
-					>
-						<Plus className="size-4" />
-						{t("addQuestion")}
-					</Button>
+					<div className="flex flex-col gap-2 sm:flex-row">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => addItem(defaultField())}
+							disabled={isFull}
+							className="h-11 flex-1 gap-2 border-dashed text-muted-foreground hover:text-foreground"
+						>
+							<Plus className="size-4" />
+							{t("addQuestion")}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() =>
+								addItem({ id: newFieldId(), type: "section", label: "" })
+							}
+							disabled={!hasRoom}
+							className="h-11 flex-1 gap-2 border-dashed text-muted-foreground hover:text-foreground"
+						>
+							<Heading className="size-4" />
+							{t("addSection")}
+						</Button>
+					</div>
 
 					<div
 						className={`mt-2 flex items-center gap-3 ${
@@ -507,6 +629,8 @@ export function Builder({
 								type="button"
 								variant="ghost"
 								onClick={() => goTo("edit")}
+								// An edit made now would not be in the form being saved.
+								disabled={saving}
 								className="gap-2"
 							>
 								<ArrowLeft className="size-4 rtl:rotate-180" />
@@ -514,7 +638,7 @@ export function Builder({
 							</Button>
 							<Button
 								type="button"
-								onClick={onSave}
+								onClick={() => onSave()}
 								disabled={saving}
 								className="h-11 gap-2 px-6 text-[0.95rem]"
 								data-testid="save-form"
@@ -534,13 +658,25 @@ export function Builder({
 								{t("saveHint")}
 							</p>
 						) : null}
-						{saveError ? (
+						{saveProblem ? (
 							<p
+								role="alert"
 								className="text-end text-sm text-destructive"
 								data-testid="save-error"
 							>
-								{saveError}
+								{tSave(saveProblem, { max: MAX_QUESTIONS })}
 							</p>
+						) : null}
+						{saveProblem === "conflict" ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="self-end"
+								disabled={saving}
+								onClick={() => onSave(true)}
+							>
+								{t("saveAnyway")}
+							</Button>
 						) : null}
 					</div>
 				</section>

@@ -1,13 +1,22 @@
-import { detectLocale, normalizeFormDef } from "@/lib/ai/normalize";
-import { GEMINI_RESPONSE_SCHEMA, SYSTEM_PROMPT } from "@/lib/ai/prompt";
+import {
+	detectLocale,
+	normalizeEdit,
+	normalizeFormDef,
+	type SentQuestion,
+} from "@/lib/ai/normalize";
+import {
+	EDIT_SYSTEM_PROMPT,
+	GEMINI_EDIT_SCHEMA,
+	GEMINI_RESPONSE_SCHEMA,
+	SYSTEM_PROMPT,
+} from "@/lib/ai/prompt";
+import { visibleItems } from "@/lib/forms/items";
 import { formDefSchema } from "@/lib/forms/schema";
 import type { FormDef } from "@/lib/forms/types";
 
-export const MAX_PROMPT_LENGTH = 800;
-
 export type GenerateResult =
 	| { ok: true; form: FormDef; locale: string }
-	| { ok: false; status: number; error: string };
+	| { ok: false; error: "unavailable" | "no_form" };
 
 /** Pull the concatenated text out of a Gemini generateContent response. */
 export function extractText(data: unknown): string {
@@ -45,117 +54,139 @@ export function parseJsonLoose(text: string): unknown {
 	}
 }
 
+interface ModelRequest {
+	system: string;
+	text: string;
+	schema: typeof GEMINI_RESPONSE_SCHEMA;
+}
+
 /**
- * The single Gemini chokepoint: exactly one upstream call per request. Layer 7
- * attaches quotas / cache / budget brake in front of this; everything here stays
- * about turning an idea into a validated FormDef.
+ * The single Gemini chokepoint: exactly one upstream call per request. Quotas,
+ * cache, and the budget brake sit in front of it, in lib/ai/guards.ts. Returns
+ * the parsed JSON, or null after logging what went wrong.
  */
+async function askGemini(
+	env: CloudflareEnv,
+	{ system, text, schema }: ModelRequest,
+): Promise<unknown> {
+	const model = env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+	const base =
+		env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
+
+	try {
+		const response = await fetch(
+			`${base}/v1beta/models/${model}:generateContent`,
+			{
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					"x-goog-api-key": env.GEMINI_API_KEY,
+				},
+				body: JSON.stringify({
+					systemInstruction: { parts: [{ text: system }] },
+					contents: [{ role: "user", parts: [{ text }] }],
+					generationConfig: {
+						responseMimeType: "application/json",
+						responseSchema: schema,
+						temperature: 0.2,
+						// Room for a form with the most questions, in any language.
+						maxOutputTokens: 16384,
+						// Flash-Lite does not think by default; keep it off. Sent best-effort
+						// — generation must still succeed if the field is ignored.
+						thinkingConfig: { thinkingBudget: 0 },
+					},
+				}),
+			},
+		);
+		const body = await response.text();
+		// Visitors get a generic message, so the log is the only place the cause shows.
+		if (!response.ok) {
+			console.error(
+				`Gemini ${model} returned ${response.status}:`,
+				body.slice(0, 500),
+			);
+			return null;
+		}
+		const parsed = parseJsonLoose(extractText(JSON.parse(body)));
+		if (parsed === null) {
+			console.error(`Gemini ${model} returned no JSON:`, body.slice(-500));
+		}
+		return parsed;
+	} catch (error) {
+		console.error(`Gemini ${model} failed:`, error);
+		return null;
+	}
+}
+
+function toResult(
+	parsed: unknown,
+	normalize: (parsed: unknown) => FormDef,
+	fallbackLocale?: string,
+): GenerateResult {
+	if (parsed === null) return { ok: false, error: "unavailable" };
+	const result = formDefSchema.safeParse(normalize(parsed));
+	if (!result.success || result.data.fields.length === 0) {
+		return { ok: false, error: "no_form" };
+	}
+	return {
+		ok: true,
+		form: result.data,
+		locale: detectLocale(parsed, fallbackLocale),
+	};
+}
+
+/** Turns an idea into a validated FormDef. */
 export async function generateForm(
 	env: CloudflareEnv,
-	rawPrompt: unknown,
+	prompt: string,
 ): Promise<GenerateResult> {
-	const prompt = typeof rawPrompt === "string" ? rawPrompt.trim() : "";
-	if (!prompt) {
-		return {
-			ok: false,
-			status: 400,
-			error: "Please describe the form you want.",
-		};
-	}
-	if (prompt.length > MAX_PROMPT_LENGTH) {
-		return {
-			ok: false,
-			status: 400,
-			error: `Please describe one form in ${MAX_PROMPT_LENGTH} characters or fewer.`,
-		};
-	}
+	return toResult(
+		await askGemini(env, {
+			system: SYSTEM_PROMPT,
+			text: prompt,
+			schema: GEMINI_RESPONSE_SCHEMA,
+		}),
+		normalizeFormDef,
+	);
+}
 
-	const model = env.GEMINI_MODEL || "gemini-3.1-flash-lite";
-	const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
-	let response: Response;
-	try {
-		response = await fetch(url, {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				"x-goog-api-key": env.GEMINI_API_KEY,
-			},
-			body: JSON.stringify({
-				systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-				contents: [{ role: "user", parts: [{ text: prompt }] }],
-				generationConfig: {
-					responseMimeType: "application/json",
-					responseSchema: GEMINI_RESPONSE_SCHEMA,
-					temperature: 0.2,
-					maxOutputTokens: 2048,
-					// Flash-Lite does not think by default; keep it off. Sent best-effort
-					// — generation must still succeed if the field is ignored.
-					thinkingConfig: { thinkingBudget: 0 },
-				},
-			}),
-		});
-	} catch {
-		return {
-			ok: false,
-			status: 502,
-			error: "The form generator is unavailable right now. Please try again.",
-		};
+/** What the model sees of a form: no ids, and the section named on every field. */
+export function describeForm(form: FormDef): {
+	text: string;
+	byRef: Map<string, SentQuestion>;
+} {
+	const byRef = new Map<string, SentQuestion>();
+	const fields: Record<string, unknown>[] = [];
+	let section = "";
+	for (const item of visibleItems(form.fields)) {
+		if (item.type === "section") {
+			section = item.label;
+			continue;
+		}
+		const { id: _id, hidden: _hidden, ...question } = item;
+		const ref = `q${byRef.size + 1}`;
+		byRef.set(ref, { field: item, section });
+		fields.push({ ref, ...(section && { section }), ...question });
 	}
+	const { title, description } = form;
+	return { text: JSON.stringify({ title, description, fields }), byRef };
+}
 
-	if (!response.ok) {
-		// Visitors get a generic message, so the log is the only place the cause shows.
-		console.error(
-			`Gemini ${model} returned ${response.status}:`,
-			(await response.text().catch(() => "")).slice(0, 500),
-		);
-		return {
-			ok: false,
-			status: 502,
-			error:
-				"The form generator could not complete your request. Please try again.",
-		};
-	}
-
-	let data: unknown;
-	try {
-		data = await response.json();
-	} catch {
-		return {
-			ok: false,
-			status: 502,
-			error: "The form generator returned an unexpected response.",
-		};
-	}
-
-	const text = extractText(data);
-	if (!text) {
-		return {
-			ok: false,
-			status: 502,
-			error: "The form generator returned an empty response. Please try again.",
-		};
-	}
-
-	const parsed = parseJsonLoose(text);
-	if (parsed == null) {
-		return {
-			ok: false,
-			status: 502,
-			error: "The form generator returned malformed output. Please try again.",
-		};
-	}
-
-	const normalized = normalizeFormDef(parsed);
-	const result = formDefSchema.safeParse(normalized);
-	if (!result.success || result.data.fields.length === 0) {
-		return {
-			ok: false,
-			status: 502,
-			error:
-				"We couldn't build a valid form from that. Try rephrasing your idea.",
-		};
-	}
-
-	return { ok: true, form: result.data, locale: detectLocale(parsed) };
+/** Applies a change described in words. Kept questions keep their ids. */
+export async function editForm(
+	env: CloudflareEnv,
+	change: string,
+	form: FormDef,
+	locale: string,
+): Promise<GenerateResult> {
+	const { text, byRef } = describeForm(form);
+	return toResult(
+		await askGemini(env, {
+			system: EDIT_SYSTEM_PROMPT,
+			text: `Form definition:\n${text}\n\nChange to make:\n${change}`,
+			schema: GEMINI_EDIT_SCHEMA,
+		}),
+		(parsed) => normalizeEdit(parsed, form, byRef),
+		locale,
+	);
 }
