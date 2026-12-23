@@ -1,15 +1,28 @@
-# CLAUDE.md
+# FormCraftAI
 
-See **[AGENTS.md](./AGENTS.md)** for the canonical guide — stack, commands, the
-Cloudflare runtime rules (no module-scope secrets; per-request `getEnv()`),
-layering, and the decisions log.
+Users describe a form, Gemini drafts it, they edit it, share a public link, and export the responses.
+Next.js App Router, Clerk, Drizzle on Postgres, next-intl (English and Hebrew), Tailwind 3 with shadcn/ui.
 
-Always verify changes under `pnpm preview` (workerd), not only `next dev`.
+## Commands
 
-## Writing quality
+| Command | What it does |
+| --- | --- |
+| `npm run dev:local` | Runs the app with an in-memory Postgres and a fake Gemini. Needs only Clerk keys in `.env.local` |
+| `npm run dev` | Runs the app against the services in `.env.local` |
+| `npm run lint`, `npm run typecheck`, `npm test` | Fast checks. Run them after every change |
+| `npm run test:e2e` | Drives the real app in Chromium. Run it after changing a user flow |
 
-When writing or editing prose — docs, README/MD files, UI copy, user-facing
-strings, comments, commit messages, and PR text — apply the **`avoid-ai-writing`**
-skill to strip AI-isms (inflated phrasing, rule-of-three, em-dash overuse,
-hedging, promotional tone). Prefer plain, direct language. (Full ruleset lives in
-the skill; this is just the always-on reminder to use it.)
+## Where things live
+
+- `app/actions.ts` holds every mutation. Each action finds the user, validates its input, then calls `lib/forms.ts`.
+- `lib/forms.ts` holds every query. Any query on a user's data takes the owner's email.
+- `lib/form-definition.ts` holds the form types and parses AI output, stored rows, and submitted answers.
+- `lib/server.ts` wires up the database and the signed-in user. Pages and routes import from here.
+
+## Rules
+
+- Database and Gemini access stay on the server. Never give a secret a `NEXT_PUBLIC_` name.
+- `proxy.ts` only redirects guests. Pages and actions still call `requireOwner()`.
+- Production has rows written by older versions. Read them through `parseFormDefinition`, never `JSON.parse`.
+- Every visible text goes in both `locales/en` and `locales/he`. A test compares the two.
+- Use the `verify-formcraft` skill to check a change in the browser.

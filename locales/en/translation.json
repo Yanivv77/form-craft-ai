@@ -1,0 +1,463 @@
+{
+  "header": {
+    "dashboard": "Dashboard",
+    "getStarted": "Get started",
+    "how-it-works": "How it works",
+    "examples": "Examples",
+    "faq": "FAQ",
+    "menu": "Menu"
+  },
+  "hero": {
+    "title": "One prompt.",
+    "subtitle": "The whole form.",
+    "description": "Write down everything you need to ask, all at once. AI sorts it into sections and picks a field type for each question. You edit the draft and share the link.",
+    "createAIForm": "Create a form",
+    "demo": "See sample forms",
+    "howItWorks": "How it works",
+    "steps": {
+      "step1Title": "Write one long prompt",
+      "step1Description": "List every section, question and answer option you need. You have 2,000 characters, so paste in your notes.",
+      "step2Title": "Edit the draft",
+      "step2Description": "Jump to any question from the outline. Change, add or move questions, or describe the change and let AI make it.",
+      "step3Title": "Share the link",
+      "step3Description": "Send one link to everyone. Export the answers to Excel, with a column for every question."
+    },
+    "getStartedToday": "Create a form",
+    "examples": {
+      "title": "Long forms, short work",
+      "description": "Pick a prompt and fill in a form like the one it describes. We don't save your answers here.",
+      "submit": "Submit sample",
+      "success": "Thanks for trying it. We didn't save your answer.",
+      "retry": "Try again"
+    },
+    "faq": {
+      "title": "Common questions",
+      "editing": {
+        "question": "What can I change before I share my form?",
+        "answer": "You can rewrite, add, move or remove any question, and change its answer type. You can also describe a change and let AI make it. Then pick a theme and background."
+      },
+      "sharing": {
+        "question": "Does everyone have to sign in?",
+        "answer": "Anyone with the link can respond. To require sign-in, check the box in the form editor."
+      },
+      "results": {
+        "question": "Where can I see the answers?",
+        "answer": "Open Responses in your dashboard and pick a form to read its answers. Select Export to download them as an Excel file."
+      },
+      "size": {
+        "question": "How long can a form be?",
+        "answer": "There is no set limit on questions. Your prompt can be up to 2,000 characters, so use the space to name each section and what it should ask."
+      }
+    },
+    "prompt": "Your prompt",
+    "video": {
+      "label": "Demo: a prompt for a Design Week registration form turns into 11 questions in 3 sections. The form is shared with a link, and the answers are exported to Excel.",
+      "play": "Play demo",
+      "pause": "Pause demo",
+      "soundOn": "Turn sound on",
+      "soundOff": "Turn sound off"
+    }
+  },
+  "sign-in": {
+    "title": "Sign in to FormCraftAI",
+    "description": "Sign in to edit your forms and check responses."
+  },
+  "sign-up": {
+    "title": "Join FormCraftAI",
+    "description": "Create an account to save and share your forms."
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "myForms": "My forms",
+    "myResponses": "Responses",
+    "responses": {
+      "title": "Responses",
+      "noResponses": "Share a form to start collecting responses.",
+      "export": "Export",
+      "count": "{count, plural, one {# response} other {# responses}}",
+      "empty": "No responses yet. Share the form to start collecting them.",
+      "date": "Date",
+      "respondent": "From",
+      "guest": "Guest",
+      "open": "Open the response from {date}",
+      "previous": "Previous",
+      "next": "Next",
+      "newer": "Newer",
+      "older": "Older",
+      "page": "Page {page, number} of {pages, number}",
+      "noAnswer": "No answer"
+    },
+    "createForm": "Create form",
+    "filesCreated": "forms created",
+    "outOf": "out of",
+    "createNewForm": "New form",
+    "cancel": "Cancel",
+    "formDescription": "What should the form ask?",
+    "toggleMenu": "Toggle menu",
+    "sidebarNavigation": "Dashboard navigation",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": {
+      "title": "Delete this form?",
+      "description": "You'll lose the form and all its responses. You can't undo this.",
+      "cancel": "Cancel",
+      "continue": "Delete"
+    },
+    "forms": {
+      "formDeleted": "Form deleted"
+    },
+    "errors": {
+      "limit": "You have 10 forms. Delete one to make room for another.",
+      "empty": "Describe the form you want to create.",
+      "failed": "We couldn't create your form. Please try again.",
+      "deleteFailed": "We couldn't delete your form. Please try again.",
+      "noAiUses": "You have used all 10 of your AI uses."
+    },
+    "promptExample": "List the sections, the questions in each one, and any answer options. Long and messy is fine.",
+    "startFrom": "Start from",
+    "creating": "Drafting your form",
+    "promptLength": "{used, number} of {max, number} characters",
+    "questionsLabel": "Questions",
+    "questions": "{count, plural, one {# question} other {# questions}}",
+    "sections": "{count, plural, one {# section} other {# sections}}",
+    "aiUsesLeft": "{left, number} of {max, number} AI uses left"
+  },
+  "editor": {
+    "controller": {
+      "themes": "Themes",
+      "background": "Background",
+      "style": "Style",
+      "showMore": "Show more",
+      "showLess": "Show less",
+      "none": "None",
+      "authentication": {
+        "label": "Require sign-in to submit this form"
+      },
+      "select": {
+        "themePlaceholder": "Select a theme"
+      }
+    },
+    "outline": "Questions",
+    "ai": {
+      "title": "Change with AI",
+      "label": "What should change?",
+      "placeholder": "Add a section for bank details, and make the phone number optional.",
+      "apply": "Apply change",
+      "applying": "Changing your form",
+      "undo": "Undo AI change",
+      "done": "Form changed",
+      "errors": {
+        "empty": "Describe what to change.",
+        "noAiUses": "You have used all 10 of your AI uses. You can still edit the form by hand.",
+        "failed": "We couldn't change your form. Please try again.",
+        "changedElsewhere": "This form was changed somewhere else. Reload the page and try again."
+      }
+    }
+  },
+  "editForm": {
+    "navigation": {
+      "back": "Back",
+      "livePreview": "Preview",
+      "share": "Share"
+    },
+    "shareDialog": {
+      "text": "Please fill out this form."
+    },
+    "toast": {
+      "updated": "Changes saved",
+      "error": "We couldn't save your changes. Please try again."
+    },
+    "field": {
+      "edit": "Edit question",
+      "delete": "Delete question",
+      "label": "Question",
+      "placeholder": "Hint in the empty field",
+      "update": "Update",
+      "deleteTitle": "Delete this question?",
+      "deleteDescription": "You can't undo this. The rest of the form will stay as it is.",
+      "add": "Add question",
+      "addButton": "Add",
+      "type": "Answer type",
+      "options": "Options, one per line",
+      "section": "Section",
+      "sectionHint": "Type a new name to start a section.",
+      "required": "Required",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "problems": {
+        "label": "Write the question.",
+        "options": "Add at least one option.",
+        "password": "Forms can't ask for passwords, because answers are stored as plain text."
+      }
+    },
+    "form": {
+      "edit": "Edit title",
+      "title": "Title",
+      "description": "Description"
+    },
+    "section": {
+      "edit": "Rename section",
+      "name": "Section name"
+    },
+    "types": {
+      "text": "Short text",
+      "textarea": "Long text",
+      "email": "Email",
+      "tel": "Phone",
+      "number": "Number",
+      "url": "Web link",
+      "date": "Date",
+      "time": "Time",
+      "select": "Dropdown",
+      "radio": "One choice",
+      "checkbox": "Checkboxes"
+    },
+    "unsaved": {
+      "failed": "Your last changes aren't saved.",
+      "retry": "Try again",
+      "changedElsewhere": "This form was changed somewhere else, so your last changes aren't saved. Reload to continue from the latest version.",
+      "reload": "Reload"
+    }
+  },
+  "share": {
+    "copied": "Link copied"
+  },
+  "liveForm": {
+    "submit": "Submit",
+    "signInFirst": "Sign in to submit",
+    "missingAnswers": "Fill in the required fields before you submit.",
+    "signInRequired": "Sign in to submit your response.",
+    "notFound": "This form is no longer available.",
+    "failed": "We couldn't save your response. Please try again.",
+    "buildYourOwn": "Create your own form",
+    "next": "Next",
+    "back": "Back",
+    "step": "Section {step, number} of {total, number}",
+    "required": "This question needs an answer.",
+    "invalid": "Check this answer. It isn't in the right format.",
+    "tooMany": "Too many responses in a short time. Wait a minute and try again.",
+    "emailShared": "Your email address, {email}, will be sent with your answers.",
+    "thanksTitle": "Thank you",
+    "thanks": "Your response was sent.",
+    "again": "Send another response"
+  },
+  "samples": {
+    "vendor": {
+      "title": "Vendor onboarding",
+      "heading": "Everything we need before your first purchase order.",
+      "prompt": "Vendor onboarding form. Start with the <company>legal name, registration number and country</company>. Then a <contacts>main contact with a phone number, and a billing email</contacts>. Ask for the <payment>IBAN, invoice currency and net 15, 30 or 60 terms</payment>. Finish with <compliance>certifications, insurance expiry and our code of conduct</compliance>.",
+      "sections": {
+        "company": "Company",
+        "contacts": "Contacts",
+        "payment": "Payment",
+        "compliance": "Compliance"
+      },
+      "fields": {
+        "legal_name": "Legal company name",
+        "registration": "Registration number",
+        "country": "Country",
+        "main_contact": "Main contact",
+        "contact_phone": "Phone",
+        "billing_email": "Billing email",
+        "iban": "IBAN",
+        "currency": "Invoice currency",
+        "terms": "Payment terms",
+        "certifications": "Certifications you hold",
+        "insurance": "Insurance expiry",
+        "conduct": "I agree to the supplier code of conduct"
+      },
+      "placeholders": {
+        "legal_name": "Northwind Supplies Ltd",
+        "registration": "51-482-7730",
+        "country": "Choose a country",
+        "main_contact": "Maya Lindqvist",
+        "billing_email": "billing@company.com",
+        "currency": "Choose a currency"
+      },
+      "options": {
+        "country": [
+          "Germany",
+          "Israel",
+          "United Kingdom",
+          "United States"
+        ],
+        "currency": [
+          "EUR",
+          "GBP",
+          "ILS",
+          "USD"
+        ],
+        "terms": [
+          "Net 15",
+          "Net 30",
+          "Net 60"
+        ],
+        "certifications": [
+          "ISO 9001",
+          "ISO 27001",
+          "SOC 2"
+        ]
+      },
+      "answers": {
+        "legal_name1": "Northwind Supplies",
+        "main_contact1": "Maya Lindqvist",
+        "currency1": "EUR",
+        "legal_name2": "Harbor Print Co",
+        "main_contact2": "Tom Adeyemi",
+        "currency2": "GBP",
+        "legal_name3": "Galil Packaging",
+        "main_contact3": "Noa Cohen",
+        "currency3": "ILS"
+      }
+    },
+    "conference": {
+      "title": "Conference registration",
+      "heading": "Three days of talks and workshops.",
+      "prompt": "Registration for a three-day conference. Attendee: full name, work email, company and job title. Sessions: ticket type (full pass, single day or student), which days they are coming, and one workshop out of three. Travel: arrival and departure dates, dietary needs, and room to describe access needs.",
+      "sections": {
+        "attendee": "Attendee",
+        "sessions": "Sessions",
+        "travel": "Travel"
+      },
+      "fields": {
+        "full_name": "Full name",
+        "work_email": "Work email",
+        "company": "Company",
+        "job_title": "Job title",
+        "ticket": "Ticket",
+        "days": "Which days are you coming?",
+        "workshop": "Workshop",
+        "arrival": "Arrival",
+        "departure": "Departure",
+        "diet": "Dietary needs",
+        "access": "Access needs"
+      },
+      "placeholders": {
+        "full_name": "Alex Morgan",
+        "work_email": "alex@company.com",
+        "workshop": "Choose a workshop",
+        "access": "Tell us what would help"
+      },
+      "options": {
+        "ticket": [
+          "Full pass",
+          "Single day",
+          "Student"
+        ],
+        "days": [
+          "Wednesday",
+          "Thursday",
+          "Friday"
+        ],
+        "workshop": [
+          "Research interviews",
+          "Service blueprints",
+          "Writing for screens"
+        ],
+        "diet": [
+          "Vegetarian",
+          "Vegan",
+          "Gluten free",
+          "Kosher",
+          "Halal"
+        ]
+      }
+    },
+    "application": {
+      "title": "Job application",
+      "heading": "One form for all open roles.",
+      "prompt": "Job application form for all our open roles. About you: name, email, phone and a portfolio link. Experience: which role, years of experience, and a project they are proud of. Logistics: earliest start date, notice period, office, hybrid or remote, and whether they need a work permit.",
+      "sections": {
+        "about": "About you",
+        "experience": "Experience",
+        "logistics": "Logistics"
+      },
+      "fields": {
+        "full_name": "Full name",
+        "email": "Email",
+        "phone": "Phone",
+        "portfolio": "Portfolio",
+        "role": "Role",
+        "years": "Years of experience",
+        "project": "Tell us about a project you are proud of",
+        "start": "Earliest start date",
+        "notice": "Notice period",
+        "location": "Where do you want to work?",
+        "permit": "Do you need a work permit?"
+      },
+      "placeholders": {
+        "full_name": "Alex Morgan",
+        "email": "alex@example.com",
+        "portfolio": "https://",
+        "role": "Choose a role",
+        "years": "5",
+        "project": "What was hard about it?",
+        "notice": "Choose a period"
+      },
+      "options": {
+        "role": [
+          "Product designer",
+          "Backend engineer",
+          "Support lead"
+        ],
+        "notice": [
+          "None",
+          "Two weeks",
+          "One month",
+          "Longer"
+        ],
+        "location": [
+          "Office",
+          "Hybrid",
+          "Remote"
+        ],
+        "permit": [
+          "Yes",
+          "No"
+        ]
+      }
+    },
+    "intake": {
+      "title": "Patient intake",
+      "heading": "Please fill this in before your first visit.",
+      "prompt": "Intake form for new clinic patients. Patient details: full name, date of birth, phone and an emergency contact. Medical history: common conditions as checkboxes, current medication and allergies. Insurance: provider, policy number, and a required consent checkbox.",
+      "sections": {
+        "patient": "Patient details",
+        "history": "Medical history",
+        "insurance": "Insurance"
+      },
+      "fields": {
+        "full_name": "Full name",
+        "birth_date": "Date of birth",
+        "phone": "Phone",
+        "emergency": "Emergency contact",
+        "conditions": "Have you had any of these?",
+        "medication": "Current medication",
+        "allergies": "Allergies",
+        "provider": "Insurance provider",
+        "policy": "Policy number",
+        "consent": "I agree to share these details with the clinic"
+      },
+      "placeholders": {
+        "full_name": "Alex Morgan",
+        "emergency": "Name and phone number",
+        "medication": "Name and dose",
+        "allergies": "Medication, food or other",
+        "provider": "Choose a provider"
+      },
+      "options": {
+        "conditions": [
+          "Asthma",
+          "Diabetes",
+          "High blood pressure",
+          "Heart disease"
+        ],
+        "provider": [
+          "Public",
+          "Private",
+          "None"
+        ]
+      }
+    }
+  }
+}
