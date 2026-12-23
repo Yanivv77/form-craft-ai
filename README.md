@@ -67,7 +67,7 @@ npm run dev:local
 
 `dev:local` runs the app with an in-memory Postgres database and a Gemini stub. It always generates a yoga retreat form, even with the Design Week prompt. Data is gone when you stop it.
 
-To generate forms from your own prompts, set `DATABASE_URL` and `GEMINI_API_KEY` in `.env.local`. Keep both names free of the `NEXT_PUBLIC_` prefix so these secrets stay on the server.
+To generate forms from your own prompts, set `DATABASE_URL` and `GEMINI_API_KEY` in `.env.local`. To use another model than `gemini-3.8-flash`, also set `GEMINI_MODEL`. Keep these names free of the `NEXT_PUBLIC_` prefix so these secrets stay on the server.
 
 ```bash
 npm run db:push
@@ -81,7 +81,7 @@ The limit on form submissions tells visitors apart by the `cf-connecting-ip` hea
 ## Deploy to Cloudflare
 The app runs on Cloudflare Workers through [OpenNext](https://opennext.js.org/cloudflare). On Windows, build in WSL.
 
-1. Store the secrets once: run `npx wrangler secret put` for each of `DATABASE_URL`, `GEMINI_API_KEY` and `CLERK_SECRET_KEY`.
+1. Store the secrets once: run `npx wrangler secret put` for each of `DATABASE_URL`, `GEMINI_API_KEY` and `CLERK_SECRET_KEY`. Add `GEMINI_MODEL` to choose the model.
 2. Keep only the `NEXT_PUBLIC_` values in the `.env.local` of the folder you deploy from. The build copies env files into the bundle.
 3. Run `npm run deploy`. To try the build locally first, run `npm run preview` with the secrets in `.dev.vars`.
 

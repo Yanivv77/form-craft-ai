@@ -2,7 +2,9 @@ import "server-only";
 import { GoogleGenAI, Type } from "@google/genai";
 import { FIELD_TYPES, parseFormDefinition, type FormDefinition } from "./form-definition";
 
-const MODEL = "gemini-3.8-flash";
+const DEFAULT_MODEL = "gemini-3.8-flash";
+/** A model that does not answer must fail, so the user sees an error and gets the AI use back. */
+const TIMEOUT_MS = 60_000;
 
 const FIELD_RULES = `Give each field a unique snake_case English fieldName.
 Give select, radio and multi-choice checkbox fields their options. Leave options empty for every other type.
@@ -56,9 +58,10 @@ export async function reviseForm(form: FormDefinition, change: string): Promise<
 async function askForForm(systemInstruction: string, contents: string): Promise<FormDefinition> {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const response = await ai.models.generateContent({
-    model: MODEL,
+    model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
     contents,
     config: {
+      httpOptions: { timeout: TIMEOUT_MS },
       systemInstruction,
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA,
