@@ -1,12 +1,13 @@
-import { FileText, Inbox, Pencil, Plus, Trash2 } from "lucide-react";
+import { FileText, Inbox, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { DeleteFormButton } from "@/components/forms/DeleteFormButton";
 import { ShareDialog } from "@/components/forms/ShareDialog";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/server";
 import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
-import { deleteForm } from "@/lib/forms/actions";
+import { visibleQuestions } from "@/lib/forms/items";
 import { listFormsByOwner } from "@/lib/forms/queries";
 
 // Reads per-request auth + DB via getEnv(); must not be statically prerendered.
@@ -26,7 +27,7 @@ export default async function FormsDashboardPage({
 	const fmtDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
 	return (
-		<main className="animate-rise mx-auto max-w-3xl px-4 py-12">
+		<main className="animate-rise mx-auto w-full max-w-3xl px-4 py-12">
 			<div className="flex items-end justify-between gap-4">
 				<div>
 					<h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -82,7 +83,7 @@ export default async function FormsDashboardPage({
 									</span>
 									<span className="mt-0.5 block truncate text-xs text-muted-foreground">
 										{t("questionsCount", {
-											count: form.fields.filter((f) => !f.hidden).length,
+											count: visibleQuestions(form.fields).length,
 										})}
 										{" · "}
 										{t("updated", {
@@ -118,19 +119,7 @@ export default async function FormsDashboardPage({
 									</Button>
 								</Link>
 								<ShareDialog path={`/${locale}/f/${form.id}`} />
-								<form action={deleteForm}>
-									<input type="hidden" name="id" value={form.id} />
-									<Button
-										type="submit"
-										variant="ghost"
-										size="sm"
-										aria-label={t("delete")}
-										className="gap-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-									>
-										<Trash2 className="size-3.5" />
-										<span className="hidden sm:inline">{t("delete")}</span>
-									</Button>
-								</form>
+								<DeleteFormButton id={form.id} title={form.title} compact />
 							</div>
 						</li>
 					))}

@@ -1,9 +1,19 @@
+import { getClientIp } from "@/lib/ai/guards";
 import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
 import { responses } from "@/lib/db/schema";
 import { getPublicForm } from "@/lib/forms/queries";
-import { validateSubmission } from "@/lib/forms/validate";
+import { type AnswerProblem, validateSubmission } from "@/lib/forms/validate";
 import { newResponseId } from "@/lib/ids";
+
+export type SubmitProblem = "not_found" | "too_many" | "outdated" | "answers";
+
+export type SubmitReply =
+	| { ok: true }
+	| { error: SubmitProblem; answers?: Record<string, AnswerProblem> };
+
+const reply = (body: SubmitReply, status: number) =>
+	Response.json(body, { status });
 
 // Anonymous public submission. No auth — respondents are always anonymous.
 export async function POST(
@@ -11,27 +21,33 @@ export async function POST(
 	{ params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
 	const { id } = await params;
-	const db = getDb(getEnv());
+	const env = getEnv();
 
+	const { success } = await env.SUBMIT_LIMITER.limit({
+		key: `${id}:${getClientIp(request)}`,
+	});
+	if (!success) return reply({ error: "too_many" }, 429);
+
+	const db = getDb(env);
 	const form = await getPublicForm(db, id);
-	if (!form) {
-		return Response.json({ error: "Form not found" }, { status: 404 });
-	}
+	if (!form) return reply({ error: "not_found" }, 404);
 
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		body = {};
-	}
-	const rawAnswers =
-		body && typeof body === "object" && "answers" in body
-			? ((body as { answers?: Record<string, unknown> }).answers ?? {})
-			: {};
-
-	const result = validateSubmission(form.fields, rawAnswers);
+	const body = (await request.json().catch(() => null)) as {
+		answers?: unknown;
+	} | null;
+	const raw = body?.answers;
+	const result = validateSubmission(
+		form.fields,
+		raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {},
+	);
 	if (!result.ok) {
-		return Response.json({ errors: result.errors }, { status: 422 });
+		return reply(
+			{
+				error: result.outdated ? "outdated" : "answers",
+				answers: result.errors,
+			},
+			422,
+		);
 	}
 
 	await db.insert(responses).values({
@@ -39,6 +55,5 @@ export async function POST(
 		formId: id,
 		answers: result.answers,
 	});
-
-	return Response.json({ ok: true }, { status: 201 });
+	return reply({ ok: true }, 201);
 }

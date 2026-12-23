@@ -32,6 +32,7 @@ test("a Hebrew form's public page is RTL for an English-UI viewer", async ({
 			fields: [{ id: "f1", label: "שם", type: "short_text", required: true }],
 		},
 		locale: "he",
+		usesLeft: 9,
 	};
 	await page.route("**/api/generate", (route) =>
 		route.fulfill({ json: HE_FORM }),

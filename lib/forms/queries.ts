@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { forms, responses } from "@/lib/db/schema";
 
@@ -27,11 +27,33 @@ export async function listFormsByOwner(db: Db, ownerId: string) {
 		.orderBy(desc(forms.updatedAt));
 }
 
-/** Responses for a form, newest first. */
+/** All responses for a form, newest first. */
 export async function listResponses(db: Db, formId: string) {
-	return db
+	return responsesOf(db, formId);
+}
+
+const RESPONSES_PER_PAGE = 50;
+
+/** One page of responses, newest first. Asking past the end gives the last page. */
+export async function getResponsePage(db: Db, formId: string, asked: number) {
+	const [{ total }] = await db
+		.select({ total: count() })
+		.from(responses)
+		.where(eq(responses.formId, formId));
+	const pages = Math.max(1, Math.ceil(total / RESPONSES_PER_PAGE));
+	const page = Math.min(Math.max(1, Math.trunc(asked) || 1), pages);
+	const rows = await responsesOf(db, formId)
+		.limit(RESPONSES_PER_PAGE)
+		.offset((page - 1) * RESPONSES_PER_PAGE);
+	return { rows, total, page, pages };
+}
+
+const responsesOf = (db: Db, formId: string) =>
+	db
 		.select()
 		.from(responses)
 		.where(eq(responses.formId, formId))
-		.orderBy(desc(responses.createdAt));
-}
+		// The id settles the order of responses from the same moment, so none is
+		// shown on two pages.
+		.orderBy(desc(responses.createdAt), desc(responses.id))
+		.$dynamic();

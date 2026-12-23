@@ -1,10 +1,12 @@
-import { MAX_FIELDS, MAX_OPTIONS } from "@/lib/forms/schema";
+import { asksForPassword } from "@/lib/forms/password";
+import { MAX_OPTIONS, MAX_QUESTIONS } from "@/lib/forms/schema";
 import {
 	CHOICE_TYPES,
 	FIELD_TYPES,
 	type Field,
 	type FieldType,
 	type FormDef,
+	type FormItem,
 	TEXT_LIKE_TYPES,
 } from "@/lib/forms/types";
 import { newFieldId } from "@/lib/ids";
@@ -73,6 +75,7 @@ export function normalizeField(raw: unknown): Field | null {
 
 	const label = typeof r.label === "string" ? r.label.trim() : "";
 	if (!label) return null;
+	if (String(r.type).trim().toLowerCase() === "password") return null;
 
 	let type = canonicalType(r.type) ?? "short_text";
 	const options = normalizeOptions(r.options);
@@ -96,16 +99,37 @@ export function normalizeField(raw: unknown): Field | null {
 		field.placeholder = r.placeholder.trim();
 	}
 
-	return field;
+	return asksForPassword(field) ? null : field;
+}
+
+/**
+ * Puts a heading before each section. The model names the section on every
+ * field, so fields that share a name are collected under one heading even if
+ * the model scattered them. A single section needs no heading.
+ */
+function withHeadings(sections: Map<string, Field[]>): FormItem[] {
+	if (sections.size < 2) return [...sections.values()].flat();
+	const titled = [...sections].filter(([title]) => title);
+	return [
+		...(sections.get("") ?? []),
+		...titled.flatMap(([label, fields]): FormItem[] => [
+			{ id: newFieldId(), type: "section", label },
+			...fields,
+		]),
+	];
 }
 
 /**
  * Turn untrusted model output into a clean FormDef: map type synonyms, demote
  * choice-without-options to text, assign Web-Crypto ids, strip placeholders on
  * non-text types, and clamp to the field/option caps. Always returns a value;
- * the caller Zod-validates the result.
+ * the caller Zod-validates the result. In an edit, `idsByRef` maps the refs the
+ * model was given back to field ids, so kept questions keep their answers.
  */
-export function normalizeFormDef(raw: unknown): FormDef {
+export function normalizeFormDef(
+	raw: unknown,
+	idsByRef: ReadonlyMap<string, string> = new Map(),
+): FormDef {
 	const r = (raw && typeof raw === "object" ? raw : {}) as Record<
 		string,
 		unknown
@@ -119,22 +143,32 @@ export function normalizeFormDef(raw: unknown): FormDef {
 		typeof r.description === "string" ? r.description.trim() : "";
 
 	const rawFields = Array.isArray(r.fields) ? r.fields : [];
-	const fields: Field[] = [];
+	const sections = new Map<string, Field[]>();
+	const usedIds = new Set<string>();
+	let sectionTitle = "";
 	for (const rawField of rawFields) {
-		if (fields.length >= MAX_FIELDS) break;
+		if (usedIds.size >= MAX_QUESTIONS) break;
 		const field = normalizeField(rawField);
-		if (field) fields.push(field);
+		if (!field) continue;
+		const { ref, section } = rawField as { ref?: unknown; section?: unknown };
+		const id = typeof ref === "string" ? idsByRef.get(ref) : undefined;
+		if (id && !usedIds.has(id)) field.id = id;
+		usedIds.add(field.id);
+		// Without a section of its own, a field stays with the one before it.
+		sectionTitle =
+			(typeof section === "string" && section.trim()) || sectionTitle;
+		sections.set(sectionTitle, [...(sections.get(sectionTitle) ?? []), field]);
 	}
 
-	return { title, description, fields };
+	return { title, description, fields: withHeadings(sections) };
 }
 
-/** Detected content locale (lowercased BCP-47-ish), defaulting to "en". */
-export function detectLocale(raw: unknown): string {
+/** Detected content locale (lowercased BCP-47-ish), or the fallback. */
+export function detectLocale(raw: unknown, fallback = "en"): string {
 	const r = raw as Record<string, unknown> | null;
 	const value =
 		r && typeof r.locale === "string" ? r.locale.trim().toLowerCase() : "";
 	// Keep the primary subtag only (e.g. "en-US" → "en"); guard the shape.
 	const primary = value.split(/[-_]/)[0];
-	return /^[a-z]{2,3}$/.test(primary) ? primary : "en";
+	return /^[a-z]{2,3}$/.test(primary) ? primary : fallback;
 }

@@ -34,7 +34,8 @@ adjectives, no exclamation. The product earns trust by getting out of the way.
 - Glassmorphism and frosted-glass surfaces used for decoration.
 - Generic Material/Bootstrap admin panels with heavy shadows and dense chrome.
 - Typeform-style full-screen one-question-at-a-time theatrics. This is a quiet
-  builder, not a presentation.
+  builder, not a presentation. Long forms split into a few parts, each an
+  ordinary page of questions.
 - Dark "developer tool" aesthetic. This product is light, warm, and plain.
 
 ## Design Principles

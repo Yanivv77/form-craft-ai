@@ -17,6 +17,7 @@ const CANNED = {
 		],
 	},
 	locale: "en",
+	usesLeft: 9,
 };
 
 async function mockGenerate(page: Page) {

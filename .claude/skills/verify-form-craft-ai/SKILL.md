@@ -38,9 +38,11 @@ node scripts/preview-e2e.mjs     # builds, then serves http://localhost:8787
 | Generate | `/en`, idea box | The builder fills with fields |
 | Save | Builder, preview, Save | Lands on `/en/forms/<id>` with a share link |
 | Answer | `/en/f/<id>`, signed out | Thank-you message, and the response shows on the owner page |
+| Change by AI | Editor, "Change the form with AI" | The form changes, a summary shows, and Undo brings the old form back |
+| Long form | `/en/f/<id>` of a form with headings | One part at a time, and a refresh keeps the answers |
 | Export | Owner page | The CSV holds every column, including removed fields |
 | Ownership | Another user's form | 404 |
 | Hebrew | `/he` | `dir="rtl"` and Hebrew text |
 | Unknown address | `/dashboard` | 404 page, not a 500 |
 
-The suite never calls Gemini. After changing `lib/ai/`, generate one English and one Hebrew form with a real key.
+The suite never calls Gemini. `scripts/fake-gemini.mjs` answers instead. By hand, start it first (`node scripts/fake-gemini.mjs`). After changing `lib/ai/`, generate one English and one Hebrew form with a real key.

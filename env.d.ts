@@ -14,6 +14,8 @@ interface CloudflareEnv {
 	GOOGLE_CLIENT_SECRET: string;
 	GEMINI_API_KEY: string;
 	GEMINI_MODEL: string;
+	/** Tests point this at a fake. Unset everywhere else. */
+	GEMINI_BASE_URL?: string;
 	/** "true" enables the guarded e2e test-mode sign-in route. */
 	E2E_TEST_MODE: string;
 }

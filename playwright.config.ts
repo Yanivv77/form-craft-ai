@@ -19,12 +19,19 @@ export default defineConfig({
 		trace: "on-first-retry",
 	},
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-	webServer: {
-		// Builds + serves the OpenNext bundle on workerd, injecting E2E_TEST_MODE
-		// (and an isolated DATABASE_URL when .test-db-url exists) via wrangler --var.
-		command: "node scripts/preview-e2e.mjs",
-		url: baseURL,
-		reuseExistingServer: !process.env.CI,
-		timeout: 240 * 1000,
-	},
+	webServer: [
+		{
+			command: "node scripts/fake-gemini.mjs",
+			url: "http://127.0.0.1:8790",
+			reuseExistingServer: !process.env.CI,
+		},
+		{
+			// Builds + serves the OpenNext bundle on workerd, injecting E2E_TEST_MODE
+			// (and an isolated DATABASE_URL when .test-db-url exists) via wrangler --var.
+			command: "node scripts/preview-e2e.mjs",
+			url: baseURL,
+			reuseExistingServer: !process.env.CI,
+			timeout: 240 * 1000,
+		},
+	],
 });

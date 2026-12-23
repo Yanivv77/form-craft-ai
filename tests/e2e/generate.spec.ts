@@ -41,23 +41,24 @@ test.describe("normalize", () => {
 		expect(f?.options).toBeUndefined();
 	});
 
-	test("clamps fields to 12, options to 8, and de-dupes options", () => {
-		const fields = Array.from({ length: 20 }, (_, i) => ({
+	test("clamps questions to 40, options to 20, and de-dupes options", () => {
+		const fields = Array.from({ length: 50 }, (_, i) => ({
 			label: `Q${i}`,
 			type: "short_text",
 			required: false,
 		}));
 		expect(
 			normalizeFormDef({ title: "Big", description: "", fields }).fields,
-		).toHaveLength(12);
+		).toHaveLength(40);
 
 		const choice = normalizeField({
 			label: "Pick",
 			type: "checkbox",
 			required: false,
-			options: ["a", "a", "b", "c", "d", "e", "f", "g", "h", "i"],
+			options: ["a", "a", ...Array.from({ length: 30 }, (_, i) => `o${i}`)],
 		});
-		expect(choice?.options).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+		expect(choice?.options?.slice(0, 3)).toEqual(["a", "o0", "o1"]);
+		expect(choice?.options).toHaveLength(20);
 	});
 
 	test("strips placeholder on non-text types and drops empty labels", () => {
@@ -128,10 +129,10 @@ test.describe("/api/generate caps (no Gemini call)", () => {
 		request,
 	}) => {
 		const res = await request.post("/api/generate", {
-			data: { prompt: "x".repeat(1001) },
+			data: { prompt: "x".repeat(2001) },
 		});
 		expect(res.status()).toBe(400);
 		const body = (await res.json()) as { error?: string };
-		expect(body.error).toMatch(/800 characters/);
+		expect(body.error).toBe("prompt_too_long");
 	});
 });

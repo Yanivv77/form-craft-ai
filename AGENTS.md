@@ -187,6 +187,18 @@ workers-sdk#13755). Hebrew + RTL + the theme toggle are deferred to the implemen
   - **Progressive Turnstile**: issue a Turnstile site key, render the widget after the first 1–2 anonymous generations, and verify the token server-side in `app/api/generate/route.ts` before `preGuard` (gated on a `TURNSTILE_SECRET` env var so it's a no-op until configured). Left out of the build to avoid adding an unverifiable external dependency to the green flow.
 - **Full coverage matrix green** under `pnpm preview` (35 tests): home=builder, generate→edit, edit fields, save→share, public submit→thank-you, response in owner view, CSV `=`-cell quoted, cross-user authz blocked, required blocks submit, theme toggle, Hebrew RTL+translated, anonymous-limit→sign-in prompt + over-long prompt rejected. `pnpm check` = typecheck + lint + isolated suite.
 
+### Long forms and AI edits, built 2026-12-23
+
+- **A form is a list of questions and headings.** `FormItem = Field | Section` in `lib/forms/types.ts`. A heading starts a new part, so parts cannot overlap and moving a heading moves the boundary. `toParts` in `lib/forms/items.ts` is the only place that splits a form. Headings take no answer. Forms saved before this have none and still render on one page. No migration: `forms.fields` is jsonb.
+- **Limits: 40 visible questions, 20 options, 2,000 characters of prompt.** Removed (hidden) questions no longer count, because counting them made a full form impossible to save after swapping a question.
+- **An account gets 10 AI uses in total** (`MAX_AI_USES`), guests 3 a day per address. Creating and changing a form cost one each. A use is taken before the call in one SQL statement and given back when the call brings no form. The total lives in `usage` under the day `all-time`. Accounts also stay under 20 calls a day, and everyone under the daily budget. Those two count failed calls too. Building and editing by hand is always free.
+- **AI edits go through `/api/generate` with `form` in the body.** The model sees short refs (`q1`, `q2`) instead of ids, and `normalizeFormDef` maps them back, so kept questions keep their answers. `applyAiEdit` hides removed questions of a saved form. Undo restores the form from before the change until the next edit by hand.
+- **No password questions.** Answers are plain text. `asksForPassword` matches whole labels only, so "What makes a strong password?" is fine. AI drafts drop such questions, saving refuses them, and older forms no longer show them.
+- **The server answers with codes, the client has the texts.** `/api/generate`, the submit route, and the save actions return a code with a text in both `messages/` files. A test compares the keys of the two files. This closes the "validation messages stay English" gap from Layer 6.
+- **Submissions are limited with a Workers rate limiting binding** (`SUBMIT_LIMITER`): 60 a minute per form and address, so a class can answer from one network. Cloudflare counts per location, so treat it as flood protection, not an exact quota.
+- **Answers in progress live in `sessionStorage`** (`formcraft.answers.v1.<formId>`), so a refresh keeps them and closing the tab clears them.
+- **Tests run against `scripts/fake-gemini.mjs`** through `GEMINI_BASE_URL`, so limits and edits are covered end to end. The real model still needs a manual check after changing `lib/ai/`.
+
 ### Maintenance, 2026-12-23
 
 - **Default model is `gemini-3.1-flash-lite`.** Google answers 404 for `gemini-2.5-flash-lite` on new API keys. `gemini-3.5-flash-lite` answers 400 to the current request body, so moving to it needs a change in `lib/ai/generate.ts`. Test a new model with the real request before setting `GEMINI_MODEL` in production.

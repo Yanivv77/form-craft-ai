@@ -1,22 +1,26 @@
-import { Download, Inbox, Pencil, Trash2 } from "lucide-react";
+import { Download, Inbox, Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Button } from "@/components/ui/button";
+import type { ReactNode } from "react";
+import { DeleteFormButton } from "@/components/forms/DeleteFormButton";
+import { ResponsesTable } from "@/components/forms/ResponsesTable";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { getOptionalUser } from "@/lib/auth/server";
 import { getEnv } from "@/lib/cf";
 import { getDb } from "@/lib/db/client";
-import { deleteForm } from "@/lib/forms/actions";
-import { buildColumns, formatCell } from "@/lib/forms/export";
-import { getOwnedForm, listResponses } from "@/lib/forms/queries";
+import { buildColumns } from "@/lib/forms/export";
+import { getOwnedForm, getResponsePage } from "@/lib/forms/queries";
 
 // Reads per-request auth + DB via getEnv(); must not be statically prerendered.
 export const dynamic = "force-dynamic";
 
 export default async function FormOwnerPage({
 	params,
+	searchParams,
 }: {
 	params: Promise<{ locale: string; id: string }>;
+	searchParams: Promise<{ page?: string }>;
 }) {
 	const { locale, id } = await params;
 	setRequestLocale(locale);
@@ -30,12 +34,18 @@ export default async function FormOwnerPage({
 	const form = await getOwnedForm(db, id, user.id);
 	if (!form) notFound();
 
-	const rows = await listResponses(db, id);
-	const columns = buildColumns(form.fields, rows);
+	const { rows, total, page, pages } = await getResponsePage(
+		db,
+		id,
+		Number((await searchParams).page),
+	);
+	const columns = buildColumns(form.fields, rows, (label) =>
+		t("removed", { label }),
+	);
 	const shareHref = `/${locale}/f/${form.id}`;
 
 	return (
-		<main className="animate-rise mx-auto max-w-4xl px-4 py-12">
+		<main className="animate-rise mx-auto w-full max-w-4xl px-4 py-12">
 			<div className="flex flex-wrap items-start justify-between gap-4">
 				<h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
 					{form.title}
@@ -52,18 +62,7 @@ export default async function FormOwnerPage({
 							{t("edit")}
 						</Button>
 					</Link>
-					<form action={deleteForm}>
-						<input type="hidden" name="id" value={form.id} />
-						<Button
-							type="submit"
-							variant="ghost"
-							size="sm"
-							className="gap-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-						>
-							<Trash2 className="size-3.5" />
-							{t("delete")}
-						</Button>
-					</form>
+					<DeleteFormButton id={form.id} title={form.title} />
 				</div>
 			</div>
 
@@ -80,10 +79,13 @@ export default async function FormOwnerPage({
 
 			<div className="mt-10 flex items-center justify-between gap-3">
 				<h2 className="text-lg font-medium text-foreground">
-					{t("responses", { count: rows.length })}
+					{t("responses", { count: total })}
 				</h2>
 				{rows.length > 0 ? (
-					<a href={`/api/forms/${form.id}/export`} data-testid="export-csv">
+					<a
+						href={`/api/forms/${form.id}/export?locale=${locale}`}
+						data-testid="export-csv"
+					>
 						<Button
 							type="button"
 							variant="outline"
@@ -108,43 +110,54 @@ export default async function FormOwnerPage({
 					<p className="mt-4 text-muted-foreground">{t("noResponses")}</p>
 				</div>
 			) : (
-				<div className="mt-4 overflow-x-auto rounded-lg border border-border bg-card">
-					<table
-						className="w-full border-collapse text-sm"
-						data-testid="responses-table"
-					>
-						<thead>
-							<tr className="border-b border-border bg-muted/40 text-start">
-								{columns.map((col) => (
-									<th
-										key={col.id}
-										className="px-4 py-3 text-start font-medium whitespace-nowrap text-foreground"
-									>
-										{col.label}
-									</th>
-								))}
-							</tr>
-						</thead>
-						<tbody>
-							{rows.map((row) => (
-								<tr
-									key={row.id}
-									className="border-b border-border transition-colors last:border-0 hover:bg-muted/60"
-								>
-									{columns.map((col) => (
-										<td
-											key={col.id}
-											className="px-4 py-3 align-top text-foreground tabular-nums"
-										>
-											{formatCell(row.answers[col.id])}
-										</td>
-									))}
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
+				<>
+					<ResponsesTable
+						key={page}
+						columns={columns}
+						rows={rows.map((row) => ({
+							id: row.id,
+							submittedAt: row.createdAt.toISOString(),
+							answers: row.answers,
+						}))}
+					/>
+					{pages > 1 ? (
+						<nav
+							aria-label={t("pages")}
+							className="mt-4 flex items-center justify-between gap-3 text-sm"
+						>
+							<PageLink page={page - 1} disabled={page === 1}>
+								{t("newer")}
+							</PageLink>
+							<span className="text-muted-foreground tabular-nums">
+								{t("page", { page, pages })}
+							</span>
+							<PageLink page={page + 1} disabled={page === pages}>
+								{t("older")}
+							</PageLink>
+						</nav>
+					) : null}
+				</>
 			)}
 		</main>
+	);
+}
+
+function PageLink({
+	page,
+	disabled,
+	children,
+}: {
+	page: number;
+	disabled: boolean;
+	children: ReactNode;
+}) {
+	if (disabled) return <span />;
+	return (
+		<Link
+			href={`?page=${page}`}
+			className={buttonVariants({ variant: "outline", size: "sm" })}
+		>
+			{children}
+		</Link>
 	);
 }

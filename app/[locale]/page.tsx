@@ -1,6 +1,10 @@
 import { setRequestLocale } from "next-intl/server";
 import { Builder } from "@/components/builder/Builder";
 import { Footer } from "@/components/layout/Footer";
+import { aiUsesLeft } from "@/lib/ai/guards";
+import { getOptionalUser } from "@/lib/auth/server";
+import { getEnv } from "@/lib/cf";
+import { getDb } from "@/lib/db/client";
 
 // One-word URLs such as /dashboard or /robots.txt land here as an unknown locale.
 // Prerendering turns the layout's notFound() for them into a 500, and the Worker
@@ -16,11 +20,15 @@ export default async function HomePage({
 }) {
 	const { locale } = await params;
 	setRequestLocale(locale);
+	const user = await getOptionalUser();
 
 	return (
 		<>
 			<main className="flex flex-1 flex-col">
-				<Builder locale={locale} />
+				<Builder
+					locale={locale}
+					aiUsesLeft={user && (await aiUsesLeft(getDb(getEnv()), user.id))}
+				/>
 			</main>
 			<Footer />
 		</>

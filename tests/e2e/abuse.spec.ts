@@ -29,7 +29,7 @@ test("anonymous per-IP limit returns 429 and prompts sign-in", async ({
 		data: { prompt: "a one-off prompt for the ip limit" },
 	});
 	expect(res.status()).toBe(429);
-	expect((await res.json()).signInPrompt).toBe(true);
+	expect(await res.json()).toEqual({ error: "guest_limit" });
 });
 
 test("the daily budget brake returns 429", async ({ page }) => {
@@ -41,7 +41,7 @@ test("the daily budget brake returns 429", async ({ page }) => {
 		data: { prompt: "a one-off prompt for the budget brake" },
 	});
 	expect(res.status()).toBe(429);
-	expect((await res.json()).signInPrompt).toBe(false);
+	expect(await res.json()).toEqual({ error: "budget" });
 });
 
 test("an identical prompt is served from cache, no Gemini call", async ({
@@ -66,10 +66,10 @@ test("an over-long prompt is rejected with a friendly message", async ({
 	page,
 }) => {
 	const res = await page.request.post("/api/generate", {
-		data: { prompt: "x".repeat(1001) },
+		data: { prompt: "x".repeat(2001) },
 	});
 	expect(res.status()).toBe(400);
-	expect((await res.json()).error).toMatch(/800 characters/);
+	expect((await res.json()).error).toBe("prompt_too_long");
 });
 
 test("the builder prompts sign-in past the anonymous limit", async ({
@@ -86,4 +86,104 @@ test("the builder prompts sign-in past the anonymous limit", async ({
 		"Sign in to keep going",
 	);
 	await expect(page.getByTestId("gen-signin")).toBeVisible();
+});
+
+test.describe("AI uses of an account", () => {
+	const usesLeft = (page: Page) => page.getByTestId("ai-uses-left");
+	const generate = (page: Page, data: unknown) =>
+		page.request.post("/api/generate", { data });
+	let email: string;
+
+	// A new account per test, because its uses never come back.
+	test.beforeEach(async ({ page }) => {
+		await resetGlobal(page);
+		email = `ai-${crypto.randomUUID()}@example.com`;
+		await page.request.post("/api/test/seed-session", { data: { email } });
+	});
+
+	test("a long form is drafted in parts, then changed and restored", async ({
+		page,
+	}) => {
+		await page.goto("/en");
+		await expect(usesLeft(page)).toHaveText("10 of 10 AI uses left");
+		await page.getByLabel("Form idea").fill(`a big event form ${email}`);
+		await page.getByTestId("generate").click();
+
+		const sections = page.getByLabel("Section title", { exact: true });
+		await expect(sections).toHaveCount(3);
+		await expect(sections.nth(1)).toHaveValue("Your visit");
+		const questions = page.getByLabel("Question label");
+		// The model also asked for a password. That one never arrives.
+		await expect(questions).toHaveCount(9);
+		await expect(usesLeft(page)).toHaveText("9 of 10 AI uses left");
+
+		await page.getByLabel("Change the form with AI").fill("ask about food");
+		await page.getByTestId("ai-edit-apply").click();
+		await expect(page.getByTestId("ai-edit-summary")).toHaveText(
+			"Done. Questions added: 1, changed: 1, removed: 1.",
+		);
+		await expect(questions.first()).toHaveValue("Full legal name");
+		await expect(questions.last()).toHaveValue("What can't you eat?");
+		await expect(usesLeft(page)).toHaveText("8 of 10 AI uses left");
+
+		await page.getByRole("button", { name: "Undo" }).click();
+		await expect(questions.first()).toHaveValue("Question 1");
+		await expect(questions.last()).toHaveValue("Question 9");
+		await expect(page.getByTestId("ai-edit-summary")).toHaveCount(0);
+	});
+
+	test("a failed call costs nothing, the eleventh use is refused", async ({
+		page,
+	}) => {
+		expect((await generate(page, { prompt: `[fail] ${email}` })).status()).toBe(
+			502,
+		);
+		for (let i = 1; i <= 10; i++) {
+			const res = await generate(page, { prompt: `form ${i} for ${email}` });
+			expect(await res.json()).toMatchObject({ usesLeft: 10 - i });
+		}
+		const refused = await generate(page, { prompt: `one more for ${email}` });
+		expect(refused.status()).toBe(429);
+		expect(await refused.json()).toEqual({ error: "user_limit" });
+
+		await page.goto("/en");
+		await expect(usesLeft(page)).toContainText("You've used all 10");
+		await page.getByLabel("Form idea").fill("anything");
+		await expect(page.getByTestId("generate")).toBeDisabled();
+		// Building by hand still works.
+		await page
+			.getByRole("button", { name: "or build it from scratch" })
+			.click();
+		await page.getByRole("button", { name: "Add question" }).click();
+		await expect(page.getByLabel("Question label")).toBeFocused();
+	});
+
+	test("requests at the same moment cannot share the last use", async ({
+		page,
+	}) => {
+		for (let i = 1; i <= 9; i++) {
+			await generate(page, { prompt: `form ${i} for ${email}` });
+		}
+		const replies = await Promise.all(
+			["a", "b", "c", "d"].map((x) =>
+				generate(page, { prompt: `${x} at once for ${email}` }),
+			),
+		);
+		const statuses = replies.map((res) => res.status()).sort();
+		expect(statuses).toEqual([200, 429, 429, 429]);
+	});
+});
+
+test("one address cannot flood a form with submissions", async ({ page }) => {
+	const id = crypto.randomUUID();
+	const replies = await Promise.all(
+		// Enough to pass the limit even if the minute turns halfway.
+		Array.from({ length: 130 }, () =>
+			page.request.post(`/api/forms/${id}/responses`, {
+				data: { answers: {} },
+			}),
+		),
+	);
+	const statuses = new Set(replies.map((res) => res.status()));
+	expect([...statuses].sort()).toEqual([404, 429]);
 });

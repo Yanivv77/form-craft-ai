@@ -19,6 +19,7 @@ const RICH = {
 		],
 	},
 	locale: "en",
+	usesLeft: 9,
 };
 
 async function seedSession(page: Page, email: string) {
@@ -171,4 +172,66 @@ test("CSV export is blocked for non-owners and anonymous users", async ({
 	await ctxA.close();
 	await ctxB.close();
 	await ctxC.close();
+});
+
+test("a response opens in full, with its date", async ({ page }) => {
+	await seedSession(page, "owner-a@example.com");
+	const { url, id } = await createRichForm(page);
+	for (const name of ["First", "Second"]) {
+		await page.request.post(`/api/forms/${id}/responses`, {
+			data: { answers: { "f-name": name, "f-email": "a@b.com" } },
+		});
+	}
+
+	await page.goto(url);
+	await page.getByTestId("open-response").first().click();
+	const response = page.getByTestId("response");
+	await expect(response).toContainText("Second");
+	await expect(response).toContainText(String(new Date().getFullYear()));
+	await expect(response).toContainText("No answer");
+	await page.getByRole("button", { name: "Next response" }).click();
+	await expect(response).toContainText("First");
+
+	const csv = await (
+		await page.request.get(`/api/forms/${id}/export?locale=he`)
+	).text();
+	expect(csv).toContain("נשלח (UTC),Name");
+	expect(csv).toMatch(/\r\n\d{4}-\d\d-\d\d \d\d:\d\d,Second/);
+});
+
+test("responses come in pages of 50", async ({ page }) => {
+	await seedSession(page, "owner-a@example.com");
+	const { url, id } = await createRichForm(page);
+	const replies = await Promise.all(
+		Array.from({ length: 51 }, (_, i) =>
+			page.request.post(`/api/forms/${id}/responses`, {
+				data: { answers: { "f-name": `Guest ${i}`, "f-email": "a@b.com" } },
+			}),
+		),
+	);
+	expect(replies.every((res) => res.status() === 201)).toBe(true);
+
+	await page.goto(url);
+	await expect(
+		page.getByRole("heading", { name: "Responses (51)" }),
+	).toBeVisible();
+	await expect(page.getByTestId("open-response")).toHaveCount(50);
+	await page.getByRole("link", { name: "Older" }).click();
+	await expect(page.getByTestId("open-response")).toHaveCount(1);
+	await page.goto(`${url}?page=99`);
+	await expect(page.getByTestId("open-response")).toHaveCount(1);
+});
+
+test("deleting a form asks first", async ({ page }) => {
+	await seedSession(page, "owner-a@example.com");
+	const { url } = await createRichForm(page);
+
+	await page.getByRole("button", { name: "Delete" }).click();
+	await page.getByRole("button", { name: "Cancel" }).click();
+	expect((await page.goto(url))?.status()).toBe(200);
+
+	await page.getByRole("button", { name: "Delete" }).click();
+	await page.getByRole("button", { name: "Delete form" }).click();
+	await expect(page).toHaveURL(/\/en\/forms$/);
+	expect((await page.goto(url))?.status()).toBe(404);
 });
