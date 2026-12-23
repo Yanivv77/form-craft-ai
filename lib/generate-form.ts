@@ -12,7 +12,8 @@ Never ask for a password, PIN or other login secret.
 When the form has more than 8 fields, group them: give each field a short section title and keep the fields of a section together. In shorter forms leave section empty.`;
 
 const CREATE_INSTRUCTIONS = `You design web forms. Turn the user's description into a form definition.
-Write every label, placeholder and option in the language of the description.
+Write the title, heading, sections, labels, placeholders and options in the language the description is written in.
+An English description gets an English form, and a Hebrew description gets a Hebrew form. Never translate to another language, unless the description asks for it.
 Include every question the description asks for, however long the form gets.
 ${FIELD_RULES}`;
 
